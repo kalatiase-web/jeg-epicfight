@@ -1,0 +1,67 @@
+package com.chainbinder;
+
+import net.minecraftforge.common.ForgeConfigSpec;
+
+public final class Config {
+    public static final ForgeConfigSpec SPEC;
+
+    public static final ForgeConfigSpec.IntValue RADIUS;
+    public static final ForgeConfigSpec.IntValue ANCHOR_DURATION;
+    public static final ForgeConfigSpec.IntValue STAFF_COOLDOWN;
+    public static final ForgeConfigSpec.IntValue BIND_GRACE;
+    public static final ForgeConfigSpec.DoubleValue RIDE_SPEED;
+    public static final ForgeConfigSpec.DoubleValue FLY_SPEED;
+    public static final ForgeConfigSpec.BooleanValue BIND_BOSSES;
+    public static final ForgeConfigSpec.BooleanValue HOLD_IN_AIR;
+    public static final ForgeConfigSpec.BooleanValue TAMED_CANNOT_HURT_OWNER;
+    public static final ForgeConfigSpec.BooleanValue OWNER_CANNOT_HURT_TAMED;
+    public static final ForgeConfigSpec.IntValue MAX_TAMED;
+    public static final ForgeConfigSpec.IntValue FOLLOW_RANGE;
+    public static final ForgeConfigSpec.BooleanValue RENDER_CHAINS;
+
+    static {
+        ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+
+        b.push("staff");
+        RADIUS = b.comment("Radius in blocks of the binding pulse.")
+                .defineInRange("radius", 50, 4, 192);
+        ANCHOR_DURATION = b.comment("How long the embedded staff stays in the ground, in ticks (20 = 1s).")
+                .defineInRange("anchorDurationTicks", 1200, 20, 72000);
+        STAFF_COOLDOWN = b.comment("Cooldown on the staff after the anchor expires or is pulled, in ticks.")
+                .defineInRange("staffCooldownTicks", 200, 0, 72000);
+        BIND_GRACE = b.comment("How long mobs stay chained after the anchor is gone, in ticks.")
+                .defineInRange("bindGraceTicks", 100, 0, 1200);
+        BIND_BOSSES = b.comment("Allow the pulse to chain the Ender Dragon and the Wither.")
+                .define("bindBosses", false);
+        HOLD_IN_AIR = b.comment("Chains hold flying mobs where they are instead of letting them fall.")
+                .define("holdFlyersInAir", true);
+        b.pop();
+
+        b.push("taming");
+        MAX_TAMED = b.comment("Maximum mobs one player may have bound at once. 0 = unlimited.")
+                .defineInRange("maxTamedPerPlayer", 0, 0, 10000);
+        TAMED_CANNOT_HURT_OWNER = b.comment("Your tamed mobs can never damage you, even modded ones that bypass targeting.")
+                .define("tamedCannotHurtOwner", true);
+        OWNER_CANNOT_HURT_TAMED = b.comment("You cannot damage your own tamed mobs unless you are sneaking.")
+                .define("ownerCannotHurtTamed", true);
+        FOLLOW_RANGE = b.comment("How far a following tamed mob will trail behind you before it is teleported to you.")
+                .defineInRange("followTeleportRange", 40, 8, 256);
+        b.pop();
+
+        b.push("riding");
+        RIDE_SPEED = b.comment("Multiplier on a ridden mob's own movement speed.")
+                .defineInRange("groundSpeedMultiplier", 1.0D, 0.1D, 10.0D);
+        FLY_SPEED = b.comment("Multiplier on a ridden flying mob's speed.")
+                .defineInRange("flySpeedMultiplier", 1.3D, 0.1D, 10.0D);
+        b.pop();
+
+        b.push("client");
+        RENDER_CHAINS = b.comment("Render real chain models on chained mobs. Turn off if you want particles only.")
+                .define("renderChains", true);
+        b.pop();
+
+        SPEC = b.build();
+    }
+
+    private Config() {}
+}

@@ -1,43 +1,29 @@
 modLoader="javafml"
 loaderVersion="[47,)"
 license="MIT"
-issueTrackerURL="https://github.com/"
+issueTrackerURL=""
 
 [[mods]]
-modId="${mod_id}"
+modId="chainbinder"
 version="${mod_version}"
-displayName="JEG x Epic Fight"
+displayName="Chain Binder"
 authors="you"
 description='''
-Makes Just Enough Guns firearms work with Epic Fight: guns are registered as Epic Fight ranged
-weapons, left click fires instead of swinging while a gun is held, and JEG's fire and reload
-events drive Epic Fight's shot and reload animations.
+A long staff that embeds itself in the ground, sends coloured pulses through the earth and
+chains every mob in a 50 block radius. Chained mobs can neither move nor attack. Any of them,
+vanilla or modded, can be tamed, ridden and commanded to use their own abilities.
 '''
 
-[[dependencies.${mod_id}]]
+[[dependencies.chainbinder]]
     modId="forge"
     mandatory=true
     versionRange="[47,)"
     ordering="NONE"
     side="BOTH"
 
-[[dependencies.${mod_id}]]
+[[dependencies.chainbinder]]
     modId="minecraft"
     mandatory=true
     versionRange="[1.20.1,1.21)"
     ordering="NONE"
-    side="BOTH"
-
-[[dependencies.${mod_id}]]
-    modId="epicfight"
-    mandatory=true
-    versionRange="[20.9,)"
-    ordering="AFTER"
-    side="BOTH"
-
-[[dependencies.${mod_id}]]
-    modId="jeg"
-    mandatory=true
-    versionRange="[0.13,)"
-    ordering="AFTER"
     side="BOTH"

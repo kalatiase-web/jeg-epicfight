@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ECE",
+    " C ",
+    " S "
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "C": { "item": "minecraft:chain" },
+    "S": { "item": "minecraft:blaze_rod" }
+  },
+  "result": { "item": "chainbinder:binding_staff", "count": 1 }
+}

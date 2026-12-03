@@ -1,0 +1,166 @@
+package com.chainbinder.event;
+
+import com.chainbinder.Config;
+import com.chainbinder.bind.Binding;
+import com.chainbinder.net.Net;
+import com.chainbinder.net.OpenTameScreenPacket;
+import com.chainbinder.ride.RideHandler;
+import com.chainbinder.tame.Taming;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+import java.util.UUID;
+
+public final class CommonEvents {
+
+    /* ------------------------------------------------------------------ chained + tamed upkeep */
+
+    @SubscribeEvent
+    public static void onLivingTick(LivingEvent.LivingTickEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity.level().isClientSide() || entity instanceof Player) return;
+
+        Binding.tick(entity);
+
+        if (!Taming.isTamed(entity)) return;
+
+        // the mob was being ridden and the rider is gone (dismount, logout, death): give its AI back
+        if (entity.getPersistentData().getBoolean(Taming.RIDING_FLAG) && !entity.isVehicle()) {
+            RideHandler.clearRideState(entity);
+        }
+
+        if (entity instanceof Mob mob) {
+            LivingEntity target = mob.getTarget();
+            if (target instanceof Player p && Taming.isOwnedBy(mob, p)) {
+                mob.setTarget(null);
+                mob.setAggressive(false);
+            } else if (target != null && sameOwner(mob, target)) {
+                mob.setTarget(null);
+            }
+
+            if (Taming.follows(mob) && !mob.isVehicle() && !Binding.isBound(mob) && mob.tickCount % 20 == 0) {
+                follow(mob);
+            }
+        }
+    }
+
+    private static void follow(Mob mob) {
+        UUID owner = Taming.ownerOf(mob);
+        if (owner == null) return;
+        Player player = mob.level().getPlayerByUUID(owner);
+        if (player == null || player.isSpectator()) return;
+
+        double dist = mob.distanceTo(player);
+        int tp = Config.FOLLOW_RANGE.get();
+        if (dist > tp) {
+            Vec3 behind = player.position().subtract(player.getLookAngle().scale(2.0D));
+            mob.moveTo(behind.x, player.getY(), behind.z, mob.getYRot(), mob.getXRot());
+            mob.getNavigation().stop();
+        } else if (dist > 7.0D) {
+            mob.getNavigation().moveTo(player, 1.0D);
+        }
+    }
+
+    private static boolean sameOwner(Entity a, Entity b) {
+        UUID oa = Taming.ownerOf(a);
+        UUID ob = Taming.ownerOf(b);
+        return oa != null && oa.equals(ob);
+    }
+
+    /* ------------------------------------------------------------------ no attacks, no aggro */
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onAttack(LivingAttackEvent event) {
+        Entity attacker = event.getSource().getEntity();
+        LivingEntity victim = event.getEntity();
+
+        // chained mobs cannot land a hit, even standing inside their hitbox
+        if (attacker instanceof LivingEntity && Binding.isBound(attacker)) {
+            event.setCanceled(true);
+            return;
+        }
+
+        // your tamed mobs can never hurt you - this also catches mobs from mods that deal damage
+        // directly in their own tick instead of going through the targeting system
+        if (Config.TAMED_CANNOT_HURT_OWNER.get() && victim instanceof Player p
+                && attacker != null && Taming.isOwnedBy(attacker, p)) {
+            event.setCanceled(true);
+            return;
+        }
+
+        // and you cannot swat your own pet by accident; sneak if you really mean it
+        if (Config.OWNER_CANNOT_HURT_TAMED.get() && attacker instanceof Player p
+                && Taming.isOwnedBy(victim, p) && !p.isShiftKeyDown()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onChangeTarget(LivingChangeTargetEvent event) {
+        LivingEntity newTarget = event.getNewTarget();
+        if (newTarget == null) return;
+        LivingEntity self = event.getEntity();
+
+        if (newTarget instanceof Player p && Taming.isOwnedBy(self, p)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (sameOwner(self, newTarget)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (Binding.isBound(self)) {
+            event.setCanceled(true);
+        }
+    }
+
+    /* ------------------------------------------------------------------ mounting and settings */
+
+    @SubscribeEvent
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        Player player = event.getEntity();
+        if (!(event.getTarget() instanceof LivingEntity target)) return;
+        if (!player.getItemInHand(event.getHand()).isEmpty()) return;
+        if (!Taming.isOwnedBy(target, player)) return;
+
+        if (player.level().isClientSide()) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            return;
+        }
+        if (!(player instanceof ServerPlayer sp)) return;
+
+        if (player.isShiftKeyDown()) {
+            Net.sendToPlayer(sp, OpenTameScreenPacket.settings(target));
+        } else {
+            RideHandler.tryMount(sp, target);
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
+    }
+
+    /* ------------------------------------------------------------------ riding, after everything */
+
+    @SubscribeEvent
+    public static void onLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        if (event.level instanceof ServerLevel server) {
+            RideHandler.serverTick(server);
+        }
+    }
+
+    private CommonEvents() {}
+}

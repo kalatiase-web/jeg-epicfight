@@ -1,53 +1,106 @@
-# JEG x Epic Fight
+# Chain Binder — Forge 1.20.1
 
-A Forge 1.20.1 compatibility mod that makes [Just Enough Guns](https://www.curseforge.com/minecraft/mc-mods/just-enough-guns)
-firearms work with [Epic Fight](https://www.curseforge.com/minecraft/mc-mods/epic-fight-mod),
-in the spirit of what Tijōn's Epic Arsenal does for TaCZ.
+Tame anything. Vanilla mobs, modded mobs, mobs this code has never heard of.
 
-## What it does
+## The staff
 
-| Problem | Fix |
-| --- | --- |
-| Guns can't be fired in Epic Fight mode — left click plays a melee swing | A mixin on `LocalPlayerPatch.canPlayAttackAnimation` returns `false` while a JEG gun is held, handing the attack button back to JEG. This also restores JEG's dynamic crosshair and first-person gun rendering, since Epic Fight reads the same method for both. |
-| Epic Fight treats guns as bare fists, so they get a punch moveset and no holding pose | Two weapon presets (`jegef:gun`, `jegef:gun_pistol`) built on `RangedWeaponCapability`, assigned to every `GunItem` in the registry. |
-| No shoot/reload animation for other players | JEG's server-side `GunFireEvent.Post` / `GunReloadEvent.Post` are bridged to Epic Fight's synchronized shot and reload animations. |
-| JEG's bows are gun items in code | Detected separately and given Epic Fight's bow moveset. |
-| JEG overwrites a mob's existing weapon with a gun, throwing away its Epic Fight moveset | A `LivingTickEvent` listener at `HIGHEST` priority drops JEG's `MobGunner` tag before JEG acts on it, when the mob is already holding something Epic Fight files as a real weapon. |
-| Gun-carrying mobs get Epic Fight melee goals *and* JEG's shooting goal, so they charge in swinging a rifle while trying to shoot | A mixin on `HumanoidMobPatch.getHoldingItemWeaponMotionBuilder` returns `null` for gun holders — Epic Fight's own "no combat behaviour" signal — leaving JEG's gun AI in sole charge. Holding pose is unaffected. |
+**Staff of Binding** (craft: 2 echo shards + 2 chains + blaze rod, or grab it from the
+Tools & Utilities creative tab).
 
-Because capabilities are matched on item **class**, JEG add-ons that subclass `GunItem`
-(Mo' Than Enough Guns and similar) are covered automatically.
+Right-click the ground and the staff plants itself. From then on, for 60 seconds by default:
 
-## Requirements
+* coloured pulses ripple outward across the terrain, a new colour each wave, following the shape of
+  the ground rather than floating in a flat disc;
+* every mob the wave reaches inside **50 blocks** gets chained — real chain geometry wraps the mob
+  and spikes into the ground under it;
+* chained mobs cannot move and **cannot land a hit on you even if you stand inside their hitbox**.
+  Freezing is done three ways at once (AI off, motion zeroed every tick, damage events cancelled),
+  because modded mobs often move and hit from their own tick code instead of through vanilla's
+  goal system — that is exactly what makes other "tame anything" mods leak.
 
-- Minecraft 1.20.1, Forge 47.3.0+
-- Epic Fight 20.9 or newer (built against 20.15.2)
-- Just Enough Guns 0.13 or newer (built against 0.14.5)
+Right-click the planted staff (or hit it) to pull it free early. Mobs stay chained for 5 more
+seconds after that, which is your window.
 
-## Configuration
+## Taming
 
-`config/jegef-common.toml`:
+Right-click a chained mob **with the staff**. A UI opens:
 
-- `assignGunCapabilities` — master switch for the capability assignment
-- `treatBowsAsBows` — give JEG bows the bow moveset instead of the gun one
-- `pistolItems` / `excludedItems` — per-item overrides
-- `skipAlreadyArmedMobs` — mobs that already carry a weapon are never turned into gunners
-- `countOffhandAsArmed` — also count an offhand weapon or shield (off by default)
-- `suppressMobMeleeWithGuns` — strip Epic Fight's melee behaviour from gun-carrying mobs
-- `freeLeftClickWithGuns` — turn off if another mod already frees the attack button
-- `playShotAnimation` / `playReloadAnimation`
+* **Mountable: yes / no** — your call, per mob.
+* **Follows you: yes / no**.
+* **Back height** and **Back offset** sliders, pre-filled by an automatic guess.
+* **Auto** button to go back to the guess.
+
+### How "the back" is worked out
+
+There is no way to ask an arbitrary mod's model which bone is a spine, so the mod reads the mob's
+own collision shape instead: wide-and-low bodies (ravager, spider, modded beasts) seat you at 80% of
+their height and slightly back of centre; horse-shaped at 74%; very tall things at 60% so you sit on
+the shoulders rather than the skull. Then the two sliders let you nudge it to the pixel, and the
+value is saved on that individual mob. The rider position is applied on the server **and** mirrored
+to your client, so the camera and your real position agree — the usual source of rubber-banding when
+riding mobs that were never meant to be ridden.
+
+Mount with an **empty hand, right-click**. **Sneak + right-click** reopens the settings UI (including
+a **Release** button). **Sneak** while riding to get off.
+
+### Riding
+
+Steering works through the same input route vanilla horses use, so it needs nothing from the mob
+itself. Flying mobs and aquatic mobs are detected automatically and get full vertical control: look
+up or down to climb and dive, jump key to rise. Ground mobs jump with the jump key and auto-hop
+one-block ledges. Speed comes from the mob's own movement-speed attribute (tunable in the config).
+
+### Abilities
+
+* **R** — use the tamed mob's ability.
+  * Riding it: fires its actual attack — ghast fireballs, blaze volleys, wither skulls, shulker
+    bullets, enderman blink (it takes you with it), creeper ignite, anything implementing vanilla's
+    ranged-attack interface, otherwise a real melee swing with that mob's own damage and effects.
+  * Not riding it: hands it the thing you are looking at as a target, so **the mob's own AI fires
+    its own abilities** — breath attacks, spells, summons, whatever a mod gave it. This is the part
+    that makes modded abilities work without the mod knowing this mod exists.
+* **V** — stand down: all your tamed mobs within 48 blocks drop their targets.
+
+### No aggro on you
+
+Three layers, so modded mobs can't slip through:
+
+1. target changes that would point at you are cancelled;
+2. any target that is already you is cleared every tick;
+3. damage from a mob you own to you is cancelled outright — this catches mobs that damage you
+   directly in their own tick without ever "targeting" anything.
+
+Your tamed mobs also won't fight each other, and you can't swat your own pet by accident unless you
+are sneaking. **Everything you have not tamed still behaves exactly as normal and will still kill
+you.**
+
+## Config
+
+`config/chainbinder-common.toml` — radius, pulse duration, cooldown, boss binding on/off, whether
+chains hold flyers in mid-air, tame cap per player, ride speed multipliers, chain rendering on/off.
 
 ## Building
 
-Pushing to `main` builds the jar on GitHub Actions; download it from the run's
-**jeg-epicfight-jar** artifact. Locally: `gradle build` with JDK 17.
+No gradle wrapper is bundled (its jar is a binary). Either:
 
-Dependency versions live in `gradle.properties`. `jeg_curse_file` is a CurseForge **file id** —
-to target a different JEG release, take the id from its download page URL.
+**A.** Install Gradle 8.1.1+ and JDK 17, then in this folder:
+```
+gradle build
+```
 
-## Caveats
+**B.** Download the official Forge 1.20.1 MDK, copy its `gradlew`, `gradlew.bat` and `gradle/`
+folder in here, then:
+```
+./gradlew build
+```
 
-- Aim pose uses Epic Fight's `ZoomInType.AIMING`, which keys off vanilla item use. JEG aims with its
-  own key, so the aim animation may not follow JEG's ADS state exactly.
-- Epic Fight has no stock firearm animations, so the crossbow set is reused. Replacing these with
-  purpose-made animations is the obvious next step.
+The jar lands in `build/libs/`. `gradle runClient` launches a test instance.
+
+## Notes / where to extend
+
+* Taming state lives in each entity's Forge persistent data (`ForgeData`), so it survives reloads
+  and needs no mixins and no per-mob support code.
+* Mobs that hard-override `positionRider` for their own passengers may fight the rider offset; the
+  sliders usually absorb it.
+* An entity preview in the taming UI is an easy addition —
+  `InventoryScreen.renderEntityInInventoryFollowsMouse` inside `TameScreen.render`.

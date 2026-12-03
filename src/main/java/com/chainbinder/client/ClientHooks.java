@@ -1,0 +1,30 @@
+package com.chainbinder.client;
+
+import com.chainbinder.net.OpenTameScreenPacket;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+
+/** Entry points called from packet handlers. Client classes only, never touched by the server. */
+public final class ClientHooks {
+
+    public static void openTameScreen(OpenTameScreenPacket packet) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        Entity e = mc.level.getEntity(packet.entityId);
+        if (!(e instanceof LivingEntity target)) return;
+        mc.setScreen(new TameScreen(target, packet));
+    }
+
+    public static void setBound(int entityId, boolean bound) {
+        ClientState.setBound(entityId, bound);
+    }
+
+    public static void setRideOffset(int vehicleId, double offY, double offZ) {
+        ClientState.rideVehicleId = vehicleId;
+        ClientState.rideOffY = offY;
+        ClientState.rideOffZ = offZ;
+    }
+
+    private ClientHooks() {}
+}
