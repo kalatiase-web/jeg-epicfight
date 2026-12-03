@@ -21,7 +21,7 @@ minecraft {
             mods { chainbinder { source sourceSets.main } }
         }
         client { }
-        server { programArguments.addAll '--nogui' }
+        server { }
     }
 }
 
