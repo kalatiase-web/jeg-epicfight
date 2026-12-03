@@ -2,6 +2,7 @@ package com.chainbinder.ride;
 
 import com.chainbinder.Config;
 import com.chainbinder.bind.Binding;
+import com.chainbinder.net.JumpPacket;
 import com.chainbinder.tame.Taming;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -14,29 +15,50 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.ambient.Bat;
+import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Lets a player ride any mob, steer it, and sit on the part of it that counts as its back.
+ * Riding any mob.
+ *
+ * The mob is moved directly with {@link Entity#move} and its own gravity is switched off while
+ * ridden. Nothing here goes through the mob's {@code travel()}, which is the whole point: mobs
+ * from other mods override travel in ways that silently swallow or overwrite applied motion, and
+ * that is why "ride anything" usually works on half a mod list and not the other half.
+ *
+ * Mobs that already drive themselves from their rider (horses and the like) are left alone.
  */
 public final class RideHandler {
 
-    public static boolean isFlyer(LivingEntity mob) {
-        if (mob instanceof FlyingMob || mob instanceof Bat) return true;
+    /** Does this mob fly under its own power once we stop applying gravity? */
+    public static boolean canFly(LivingEntity mob) {
+        int mode = Taming.flightMode(mob);
+        if (mode == Taming.FLIGHT_ALWAYS) return true;
+        if (mode == Taming.FLIGHT_NEVER) return false;
+        return autoFlight(mob);
+    }
+
+    public static boolean autoFlight(LivingEntity mob) {
+        if (mob instanceof FlyingMob || mob instanceof Bat || mob instanceof FlyingAnimal) return true;
         if (mob instanceof Mob m && m.getNavigation() instanceof FlyingPathNavigation) return true;
-        if (mob.getPersistentData().getBoolean(Taming.RIDING_FLAG)) {
-            return mob.getPersistentData().getBoolean(Taming.RIDE_PREV_NO_GRAV);
-        }
+        CompoundTag d = mob.getPersistentData();
+        if (d.getBoolean(Taming.RIDING_FLAG)) return d.getBoolean(Taming.RIDE_PREV_NO_GRAV);
         return mob.isNoGravity();
     }
 
     public static boolean isSwimmer(LivingEntity mob) {
         return mob instanceof Mob m && m.getNavigation() instanceof WaterBoundPathNavigation;
+    }
+
+    /** True when vanilla already steers this mob from its rider, so we must not fight it. */
+    private static boolean nativeControl(LivingEntity mob, Player player) {
+        return mob.getControllingPassenger() == player;
     }
 
     public static boolean tryMount(ServerPlayer player, LivingEntity mob) {
@@ -54,28 +76,34 @@ public final class RideHandler {
         if (!d.getBoolean(Taming.RIDING_FLAG)) {
             d.putBoolean(Taming.RIDING_FLAG, true);
             d.putBoolean(Taming.RIDE_PREV_NO_GRAV, mob.isNoGravity());
+            d.putDouble(Taming.VERT_VEL, 0.0D);
             if (mob instanceof Mob m) {
                 d.putBoolean(Taming.RIDE_PREV_NO_AI, m.isNoAi());
                 m.setNoAi(true);
                 m.getNavigation().stop();
                 m.setTarget(null);
             }
-            if (isFlyer(mob)) mob.setNoGravity(true);
+            mob.setNoGravity(true);
         }
 
         // force = true, so mobs that normally refuse passengers still take one
-        boolean ok = player.startRiding(mob, true);
-        if (!ok) {
+        if (!player.startRiding(mob, true)) {
             clearRideState(mob);
             return false;
         }
+
+        // vanilla handles its own mounts better than we can; step back out of the way
+        if (nativeControl(mob, player)) {
+            clearRideState(mob);
+        }
+
         mob.level().playSound(null, mob.blockPosition(), SoundEvents.CHAIN_HIT, SoundSource.NEUTRAL, 0.8F, 1.3F);
         com.chainbinder.net.Net.sendToPlayer(player, new com.chainbinder.net.RideOffsetPacket(
                 mob.getId(), Taming.offsetY(mob), Taming.offsetZ(mob)));
         return true;
     }
 
-    /** Hand the mob its own brain back. */
+    /** Hand the mob its own brain and its own gravity back. */
     public static void clearRideState(LivingEntity mob) {
         CompoundTag d = mob.getPersistentData();
         if (!d.getBoolean(Taming.RIDING_FLAG)) return;
@@ -84,24 +112,38 @@ public final class RideHandler {
         d.remove(Taming.RIDING_FLAG);
         d.remove(Taming.RIDE_PREV_NO_AI);
         d.remove(Taming.RIDE_PREV_NO_GRAV);
+        d.remove(Taming.VERT_VEL);
     }
 
-    /** Called at the end of every server level tick. */
+    /** Called at the end of every server level tick, after all entities have ticked. */
     public static void serverTick(ServerLevel level) {
         for (ServerPlayer player : level.players()) {
             Entity vehicle = player.getVehicle();
             if (vehicle instanceof LivingEntity mob && Taming.isOwnedBy(mob, player)) {
-                steer(player, mob);
-                place(player, mob);
+                if (!nativeControl(mob, player)) {
+                    steer(player, mob);
+                    place(player, mob, 1.0F);
+                }
             }
         }
     }
 
-    /**
-     * Movement. The vanilla client already sends its movement input whenever the player is a
-     * passenger, so xxa / zza / jumping are filled in server side for free - the same route horses
-     * use - and this works for any mob without touching the mob's own code.
-     */
+    private static boolean jumpHeld(Player player) {
+        return player.getPersistentData().getBoolean(JumpPacket.FLAG);
+    }
+
+    private static double jumpStrength(LivingEntity mob) {
+        return mob.getAttribute(Attributes.JUMP_STRENGTH) != null
+                ? Math.max(0.45D, mob.getAttributeValue(Attributes.JUMP_STRENGTH)) : 0.52D;
+    }
+
+    private static double speedOf(LivingEntity mob, boolean fast) {
+        double base = mob.getAttribute(Attributes.MOVEMENT_SPEED) != null
+                ? mob.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.25D;
+        double speed = base * 2.2D * (fast ? Config.FLY_SPEED.get() : Config.RIDE_SPEED.get());
+        return Math.max(0.12D, Math.min(1.4D, speed));
+    }
+
     private static void steer(Player player, LivingEntity mob) {
         float forward = player.zza;
         float strafe = player.xxa;
@@ -109,70 +151,92 @@ public final class RideHandler {
         mob.setYRot(player.getYRot());
         mob.yRotO = mob.getYRot();
         mob.setYHeadRot(player.getYRot());
+        mob.setXRot(player.getXRot() * 0.35F);
         if (mob instanceof Mob m) {
             m.yBodyRot = player.getYRot();
-            m.setTarget(null);
+            m.yHeadRotO = m.getYRot();
+            // zero the mob's own movement inputs so no leftover travel() maths doubles us up
+            m.setXxa(0.0F);
+            m.setZza(0.0F);
+            m.setYya(0.0F);
+            if (m.getTarget() == player) m.setTarget(null);
         }
-        mob.setXRot(player.getXRot() * 0.35F);
 
-        boolean flyer = isFlyer(mob);
-        boolean swimming = isSwimmer(mob) && mob.isInWater();
-        double base = mob.getAttribute(Attributes.MOVEMENT_SPEED) != null
-                ? mob.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.25D;
-        double speed = base * 2.2D * (flyer || swimming ? Config.FLY_SPEED.get() : Config.RIDE_SPEED.get());
-        speed = Math.max(0.08D, Math.min(1.4D, speed));
+        boolean flight = canFly(mob) || (isSwimmer(mob) && mob.isInWater());
+        double speed = speedOf(mob, flight);
 
         Vec3 look = Vec3.directionFromRotation(0.0F, player.getYRot());
         Vec3 side = new Vec3(-look.z, 0.0D, look.x);
         Vec3 flat = look.scale(forward).add(side.scale(strafe));
-        if (flat.lengthSqr() > 1.0E-4D) flat = flat.normalize().scale(speed);
-        else flat = Vec3.ZERO;
+        boolean moving = flat.lengthSqr() > 1.0E-4D;
+        flat = moving ? flat.normalize().scale(speed) : Vec3.ZERO;
 
-        Vec3 current = mob.getDeltaMovement();
+        CompoundTag d = mob.getPersistentData();
+        double vy = d.getDouble(Taming.VERT_VEL);
 
-        if (flyer || swimming) {
-            // pitch flies you up and down, jump key climbs, sneak is reserved for dismounting
-            double vertical = 0.0D;
+        if (flight) {
+            double climb = 0.0D;
             if (forward != 0.0F) {
-                vertical = -Math.sin(Math.toRadians(player.getXRot())) * speed * forward;
+                climb = -Math.sin(Math.toRadians(player.getXRot())) * speed * forward;
             }
-            if (jumpHeld(player)) vertical = speed;
-            mob.setDeltaMovement(flat.x, vertical, flat.z);
-            mob.setOnGround(false);
+            if (jumpHeld(player)) climb = speed;
+            vy = climb;
             mob.fallDistance = 0.0F;
         } else {
-            double y = current.y;
-            boolean wantsJump = jumpHeld(player);
-            // auto-hop a one block ledge instead of grinding into it
-            if (!wantsJump && mob.horizontalCollision && flat.lengthSqr() > 1.0E-4D) wantsJump = true;
-            if (wantsJump && mob.onGround()) {
-                double jump = mob.getAttribute(Attributes.JUMP_STRENGTH) != null
-                        ? mob.getAttributeValue(Attributes.JUMP_STRENGTH) : 0.42D;
-                y = Math.max(0.42D, jump);
-                mob.setOnGround(false);
+            vy -= 0.08D;
+            if (vy < -1.4D) vy = -1.4D;
+            if (mob.onGround()) {
+                if (jumpHeld(player) || (mob.horizontalCollision && moving)) vy = jumpStrength(mob);
+                else vy = -0.02D;
             }
-            mob.setDeltaMovement(flat.x, y, flat.z);
         }
 
-        mob.setSpeed((float) speed);
-        mob.hasImpulse = true;
-    }
+        // we do the moving ourselves, so no mob's own travel() can swallow it
+        mob.move(MoverType.SELF, new Vec3(flat.x, vy, flat.z));
 
-    private static boolean jumpHeld(Player player) {
-        return player.getPersistentData().getBoolean(com.chainbinder.net.JumpPacket.FLAG);
+        if (mob.onGround() && vy < 0.0D) vy = 0.0D;
+        if (mob.verticalCollision && vy > 0.0D) vy = 0.0D;
+        d.putDouble(Taming.VERT_VEL, flight ? 0.0D : vy);
+
+        mob.setDeltaMovement(Vec3.ZERO);
+        mob.hasImpulse = true;
+        if (flight) mob.setOnGround(false);
     }
 
     /**
-     * Put the rider on the mob's back. The offset is worked out from the mob's own collision shape
-     * and then whatever the player tuned in the UI, so it lines up on mobs this mod has never seen.
+     * Seat the rider. The offset is the point the player picked on the mob's model, rotated with
+     * the body, plus a stride bob and sway so the rider rides the animal's movement instead of
+     * hovering rigidly inside it. The bob is derived from world time and the mob's own ground
+     * speed, both of which the client has too, so the camera and the server agree.
      */
-    public static void place(Player player, LivingEntity mob) {
-        double offY = Taming.offsetY(mob);
-        double offZ = Taming.offsetZ(mob);
+    public static void place(Player player, LivingEntity mob, float partialTick) {
+        Vec3 seat = seatPos(mob, Taming.offsetY(mob), Taming.offsetZ(mob), partialTick);
+        player.setPos(seat.x, seat.y, seat.z);
+    }
+
+    /** Shared by the server and the client so the camera and the real position agree. */
+    public static Vec3 seatPos(LivingEntity mob, double offY, double offZ, float partialTick) {
         Vec3 forward = Vec3.directionFromRotation(0.0F, mob.getYRot());
-        double x = mob.getX() + forward.x * offZ;
-        double z = mob.getZ() + forward.z * offZ;
-        player.setPos(x, mob.getY() + offY, z);
+        Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
+
+        double bob = 0.0D;
+        double sway = 0.0D;
+        if (Config.RIDE_BOB.get()) {
+            double dx = mob.getX() - mob.xOld;
+            double dz = mob.getZ() - mob.zOld;
+            double groundSpeed = Math.sqrt(dx * dx + dz * dz);
+            double amp = Math.min(0.16D, groundSpeed * 1.1D) * Math.max(0.6D, Math.min(2.0D, mob.getBbHeight() * 0.6D));
+            if (amp > 0.0005D) {
+                double phase = (mob.level().getGameTime() + partialTick) * 0.62D + (mob.getId() % 17) * 0.4D;
+                bob = Math.sin(phase) * amp;
+                sway = Math.cos(phase * 0.5D) * amp * 0.7D;
+            }
+        }
+
+        return new Vec3(
+                mob.getX() + forward.x * offZ + side.x * sway,
+                mob.getY() + offY + bob + 0.06D,
+                mob.getZ() + forward.z * offZ + side.z * sway);
     }
 
     private RideHandler() {}

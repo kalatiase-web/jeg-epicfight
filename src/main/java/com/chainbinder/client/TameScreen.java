@@ -3,43 +3,60 @@ package com.chainbinder.client;
 import com.chainbinder.net.Net;
 import com.chainbinder.net.OpenTameScreenPacket;
 import com.chainbinder.net.TameChoicePacket;
+import com.chainbinder.tame.Taming;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-
-import java.util.function.DoubleConsumer;
+import org.lwjgl.glfw.GLFW;
 
 /**
- * The UI that opens when you touch a chained mob: mountable or not, where its back is,
- * and whether it should trail after you.
+ * Taming / mount UI. Shows the mob's actual model side on; click or drag anywhere on it to choose
+ * the exact point the player will sit, with a ghost of the rider drawn where they would end up.
  */
 public class TameScreen extends Screen {
 
-    private static final int PANEL_W = 236;
-    private static final int PANEL_H = 182;
+    private static final int PANEL_W = 320;
+    private static final int PANEL_H = 236;
 
-    private static final int BG = 0xE8101418;
+    private static final int BG = 0xEE0D1115;
+    private static final int VIEW_BG = 0xFF141A20;
     private static final int EDGE = 0xFF3FE8D0;
     private static final int EDGE_SOFT = 0x553FE8D0;
+    private static final int MARKER = 0xFFFFD24A;
+    private static final int GHOST = 0x883FE8D0;
 
     private final LivingEntity target;
     private final boolean settingsMode;
     private final double autoY;
     private final double autoZ;
+    private final boolean autoFlies;
 
     private boolean mountable;
     private boolean follow;
+    private boolean guard;
+    private int flight;
     private double offY;
     private double offZ;
+    private boolean flipped;
 
     private Button mountButton;
+    private Button flightButton;
     private Button followButton;
-    private Slider heightSlider;
-    private Slider forwardSlider;
+    private Button guardButton;
+
+    // viewport, recomputed in init()
+    private int viewX0, viewY0, viewX1, viewY1;
+    private float scale;
+    private int originX, originY;
 
     public TameScreen(LivingEntity target, OpenTameScreenPacket packet) {
         super(Component.translatable(packet.settingsMode
@@ -48,10 +65,13 @@ public class TameScreen extends Screen {
         this.settingsMode = packet.settingsMode;
         this.mountable = packet.mountable;
         this.follow = packet.follow;
+        this.guard = packet.guard;
+        this.flight = packet.flight;
         this.offY = packet.offY;
         this.offZ = packet.offZ;
         this.autoY = packet.autoY;
         this.autoZ = packet.autoZ;
+        this.autoFlies = packet.autoFlies;
     }
 
     private int left() { return (this.width - PANEL_W) / 2; }
@@ -59,80 +79,158 @@ public class TameScreen extends Screen {
 
     @Override
     protected void init() {
-        int x = left() + 14;
-        int y = top() + 40;
-        int w = PANEL_W - 28;
+        int x0 = left();
+        int y0 = top();
+
+        this.viewX0 = x0 + 12;
+        this.viewY0 = y0 + 30;
+        this.viewX1 = x0 + 156;
+        this.viewY1 = y0 + 200;
+
+        float h = Math.max(0.5F, this.target.getBbHeight());
+        float w = Math.max(0.5F, this.target.getBbWidth());
+        float byHeight = (this.viewY1 - this.viewY0 - 26) / h;
+        float byWidth = (this.viewX1 - this.viewX0 - 24) / Math.max(w, h * 0.35F);
+        this.scale = Math.max(4.0F, Math.min(byHeight, byWidth));
+        this.originX = (this.viewX0 + this.viewX1) / 2;
+        this.originY = this.viewY1 - 14;
+
+        int bx = x0 + 164;
+        int bw = 144;
+        int by = y0 + 32;
 
         this.mountButton = this.addRenderableWidget(Button.builder(mountLabel(), b -> {
             this.mountable = !this.mountable;
             this.mountButton.setMessage(mountLabel());
-            updateSliderVisibility();
-        }).bounds(x, y, w, 20).build());
+        }).bounds(bx, by, bw, 20).build());
+
+        this.flightButton = this.addRenderableWidget(Button.builder(flightLabel(), b -> {
+            this.flight = (this.flight + 1) % 3;
+            this.flightButton.setMessage(flightLabel());
+        }).bounds(bx, by + 22, bw, 20).build());
 
         this.followButton = this.addRenderableWidget(Button.builder(followLabel(), b -> {
             this.follow = !this.follow;
             this.followButton.setMessage(followLabel());
-        }).bounds(x, y + 24, w, 20).build());
+        }).bounds(bx, by + 44, bw, 20).build());
 
-        this.heightSlider = this.addRenderableWidget(new Slider(x, y + 52, w, 20,
-                "chainbinder.screen.height", 0.0D, Math.max(1.0D, this.target.getBbHeight() + 1.0D),
-                this.offY, v -> this.offY = v));
+        this.guardButton = this.addRenderableWidget(Button.builder(guardLabel(), b -> {
+            this.guard = !this.guard;
+            this.guardButton.setMessage(guardLabel());
+        }).bounds(bx, by + 66, bw, 20).build());
 
-        this.forwardSlider = this.addRenderableWidget(new Slider(x, y + 76, w, 20,
-                "chainbinder.screen.forward", -2.0D, 2.0D, this.offZ, v -> this.offZ = v));
+        this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.flip"),
+                b -> this.flipped = !this.flipped).bounds(bx, by + 88, bw, 20).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("Auto"), b -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.auto"), b -> {
             this.offY = this.autoY;
             this.offZ = this.autoZ;
-            this.heightSlider.setFromValue(this.autoY);
-            this.forwardSlider.setFromValue(this.autoZ);
-        }).bounds(x, y + 100, 56, 20).build());
+        }).bounds(bx, by + 110, bw, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.translatable(this.settingsMode
                 ? "chainbinder.screen.save" : "chainbinder.screen.confirm"), b -> {
-            Net.sendToServer(new TameChoicePacket(this.target.getId(), this.mountable,
-                    this.offY, this.offZ, this.follow, false));
+            send(false);
             this.onClose();
-        }).bounds(x + 60, y + 100, w - 60, 20).build());
+        }).bounds(bx, by + 136, bw, 20).build());
 
-        int bottom = top() + PANEL_H - 28;
         if (this.settingsMode) {
             this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.release")
                     .withStyle(ChatFormatting.RED), b -> {
-                Net.sendToServer(new TameChoicePacket(this.target.getId(), this.mountable,
-                        this.offY, this.offZ, this.follow, true));
+                send(true);
                 this.onClose();
-            }).bounds(x, bottom, (w / 2) - 2, 20).build());
-            this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.cancel"),
-                    b -> this.onClose()).bounds(x + (w / 2) + 2, bottom, (w / 2) - 2, 20).build());
-        } else {
-            this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.cancel"),
-                    b -> this.onClose()).bounds(x, bottom, w, 20).build());
+            }).bounds(bx, by + 158, bw, 20).build());
         }
 
-        updateSliderVisibility();
+        this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.cancel"),
+                b -> this.onClose()).bounds(bx, by + 180, bw, 20).build());
     }
 
-    private void updateSliderVisibility() {
-        this.heightSlider.active = this.mountable;
-        this.forwardSlider.active = this.mountable;
+    private void send(boolean release) {
+        Net.sendToServer(new TameChoicePacket(this.target.getId(), this.mountable,
+                this.offY, this.offZ, this.follow, release, this.flight, this.guard));
     }
 
     private Component mountLabel() {
         return Component.translatable(this.mountable
-                ? "chainbinder.screen.mountable.on" : "chainbinder.screen.mountable.off")
+                        ? "chainbinder.screen.mountable.on" : "chainbinder.screen.mountable.off")
                 .withStyle(this.mountable ? ChatFormatting.AQUA : ChatFormatting.GRAY);
     }
 
     private Component followLabel() {
         return Component.translatable(this.follow
-                ? "chainbinder.screen.follow.on" : "chainbinder.screen.follow.off")
+                        ? "chainbinder.screen.follow.on" : "chainbinder.screen.follow.off")
                 .withStyle(this.follow ? ChatFormatting.AQUA : ChatFormatting.GRAY);
     }
 
+    private Component guardLabel() {
+        return Component.translatable(this.guard
+                        ? "chainbinder.screen.guard.on" : "chainbinder.screen.guard.off")
+                .withStyle(this.guard ? ChatFormatting.AQUA : ChatFormatting.GRAY);
+    }
+
+    private Component flightLabel() {
+        String key = switch (this.flight) {
+            case Taming.FLIGHT_ALWAYS -> "chainbinder.screen.flight.always";
+            case Taming.FLIGHT_NEVER -> "chainbinder.screen.flight.never";
+            default -> this.autoFlies ? "chainbinder.screen.flight.auto_yes" : "chainbinder.screen.flight.auto_no";
+        };
+        return Component.translatable(key).withStyle(this.flight == Taming.FLIGHT_NEVER
+                ? ChatFormatting.GRAY : ChatFormatting.AQUA);
+    }
+
+    /* ------------------------------------------------------------------ picking */
+
+    private boolean inView(double mx, double my) {
+        return mx >= this.viewX0 && mx <= this.viewX1 && my >= this.viewY0 && my <= this.viewY1;
+    }
+
+    private void pick(double mx, double my) {
+        double axis = this.flipped ? -1.0D : 1.0D;
+        double z = ((mx - this.originX) / this.scale) * axis;
+        double y = (this.originY - my) / this.scale;
+        double limit = Math.max(1.5D, this.target.getBbWidth() * 1.4D);
+        this.offZ = Math.max(-limit, Math.min(limit, z));
+        this.offY = Math.max(0.0D, Math.min(this.target.getBbHeight() + 1.0D, y));
+        this.mountable = true;
+        this.mountButton.setMessage(mountLabel());
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (inView(mx, my) && button == 0) {
+            pick(mx, my);
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (inView(mx, my) && button == 0) {
+            pick(mx, my);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        double step = (mods & GLFW.GLFW_MOD_SHIFT) != 0 ? 0.01D : 0.05D;
+        switch (key) {
+            case GLFW.GLFW_KEY_UP -> { this.offY = Math.min(this.target.getBbHeight() + 1.0D, this.offY + step); return true; }
+            case GLFW.GLFW_KEY_DOWN -> { this.offY = Math.max(0.0D, this.offY - step); return true; }
+            case GLFW.GLFW_KEY_RIGHT -> { this.offZ += step; return true; }
+            case GLFW.GLFW_KEY_LEFT -> { this.offZ -= step; return true; }
+            default -> { }
+        }
+        return super.keyPressed(key, scan, mods);
+    }
+
+    /* ------------------------------------------------------------------ drawing */
+
     @Override
     public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        gui.fill(0, 0, this.width, this.height, 0x80000000);
+        gui.fill(0, 0, this.width, this.height, 0x90000000);
 
         int x0 = left();
         int y0 = top();
@@ -144,59 +242,77 @@ public class TameScreen extends Screen {
         gui.fill(x0, y1 - 1, x1, y1, EDGE_SOFT);
         gui.fill(x0, y0, x0 + 1, y1, EDGE_SOFT);
         gui.fill(x1 - 1, y0, x1, y1, EDGE_SOFT);
-        gui.fill(x0 + 8, y0 + 30, x1 - 8, y0 + 31, EDGE_SOFT);
 
-        gui.drawCenteredString(this.font, this.title, this.width / 2, y0 + 11, 0xFF3FE8D0);
+        gui.drawCenteredString(this.font, this.title, this.width / 2, y0 + 10, 0xFF3FE8D0);
 
-        String info = String.format("%.1f blocks tall  -  %.0f hp", this.target.getBbHeight(),
-                this.target.getMaxHealth());
-        gui.drawCenteredString(this.font, Component.literal(info).withStyle(ChatFormatting.DARK_GRAY),
-                this.width / 2, y0 + 21, 0xFF8899A0);
+        // model viewport
+        gui.fill(this.viewX0, this.viewY0, this.viewX1, this.viewY1, VIEW_BG);
+        gui.fill(this.viewX0, this.viewY0, this.viewX1, this.viewY0 + 1, EDGE_SOFT);
+        gui.fill(this.viewX0, this.viewY1 - 1, this.viewX1, this.viewY1, EDGE_SOFT);
+        gui.fill(this.viewX0, this.viewY0, this.viewX0 + 1, this.viewY1, EDGE_SOFT);
+        gui.fill(this.viewX1 - 1, this.viewY0, this.viewX1, this.viewY1, EDGE_SOFT);
+        // ground line
+        gui.fill(this.viewX0 + 6, this.originY, this.viewX1 - 6, this.originY + 1, 0x44FFFFFF);
+
+        gui.enableScissor(this.viewX0 + 1, this.viewY0 + 1, this.viewX1 - 1, this.viewY1 - 1);
+        drawModel(gui, partialTick);
+        drawSeatMarker(gui);
+        gui.disableScissor();
 
         super.render(gui, mouseX, mouseY, partialTick);
 
-        gui.drawCenteredString(this.font, Component.translatable("chainbinder.screen.hint")
-                        .withStyle(ChatFormatting.DARK_GRAY), this.width / 2, y1 - 40, 0xFF66777E);
+        String nums = String.format("height %.2f   forward %.2f", this.offY, this.offZ);
+        gui.drawCenteredString(this.font, Component.literal(nums).withStyle(ChatFormatting.GRAY),
+                (this.viewX0 + this.viewX1) / 2, this.viewY1 + 6, 0xFF8FA3AC);
+        gui.drawCenteredString(this.font, Component.translatable("chainbinder.screen.pick_hint")
+                .withStyle(ChatFormatting.DARK_GRAY), this.width / 2, y1 - 12, 0xFF66777E);
+    }
+
+    private void drawModel(GuiGraphics gui, float partialTick) {
+        try {
+            float bodyYaw = Mth.rotLerp(partialTick, this.target.yBodyRotO, this.target.yBodyRot);
+            float side = this.flipped ? 270.0F : 90.0F;
+
+            PoseStack pose = gui.pose();
+            pose.pushPose();
+            pose.translate(this.originX, this.originY, 60.0F);
+            pose.scale(this.scale, -this.scale, this.scale);
+            pose.mulPose(Axis.YP.rotationDegrees(bodyYaw - 180.0F + side));
+
+            Lighting.setupForEntityInInventory();
+            EntityRenderDispatcher dispatcher = this.minecraft.getEntityRenderDispatcher();
+            dispatcher.setRenderShadow(false);
+            MultiBufferSource.BufferSource buffers = this.minecraft.renderBuffers().bufferSource();
+            dispatcher.render(this.target, 0.0D, 0.0D, 0.0D, 0.0F, partialTick, pose, buffers, 15728880);
+            buffers.endBatch();
+            dispatcher.setRenderShadow(true);
+            Lighting.setupFor3DItems();
+
+            pose.popPose();
+        } catch (Exception ignored) {
+            // some modded renderers refuse to draw outside the world; fall back to an outline
+            int w = (int) (this.target.getBbWidth() * this.scale);
+            int h = (int) (this.target.getBbHeight() * this.scale);
+            gui.fill(this.originX - w / 2, this.originY - h, this.originX + w / 2, this.originY, 0x33FFFFFF);
+        }
+    }
+
+    private void drawSeatMarker(GuiGraphics gui) {
+        double axis = this.flipped ? -1.0D : 1.0D;
+        int sx = (int) Math.round(this.originX + this.offZ * axis * this.scale);
+        int sy = (int) Math.round(this.originY - this.offY * this.scale);
+
+        // ghost of the rider, so you can see what you are actually choosing
+        int pw = Math.max(2, (int) (0.6F * this.scale));
+        int ph = Math.max(4, (int) (1.5F * this.scale));
+        gui.fill(sx - pw / 2, sy - ph, sx + pw / 2, sy, GHOST);
+
+        gui.fill(sx - 6, sy, sx + 7, sy + 1, MARKER);
+        gui.fill(sx, sy - 6, sx + 1, sy + 7, MARKER);
     }
 
     @Override
     public boolean isPauseScreen() {
         return false;
-    }
-
-    /** Simple labelled slider. */
-    private static class Slider extends AbstractSliderButton {
-        private final String key;
-        private final double min;
-        private final double max;
-        private final DoubleConsumer setter;
-
-        Slider(int x, int y, int w, int h, String key, double min, double max, double current, DoubleConsumer setter) {
-            super(x, y, w, h, Component.empty(), (current - min) / (max - min));
-            this.key = key;
-            this.min = min;
-            this.max = max;
-            this.setter = setter;
-            this.updateMessage();
-        }
-
-        void setFromValue(double v) {
-            this.value = Math.max(0.0D, Math.min(1.0D, (v - this.min) / (this.max - this.min)));
-            this.updateMessage();
-        }
-
-        private double scaled() {
-            return this.min + (this.max - this.min) * this.value;
-        }
-
-        @Override
-        protected void updateMessage() {
-            this.setMessage(Component.translatable(this.key, String.format("%.2f", scaled())));
-        }
-
-        @Override
-        protected void applyValue() {
-            this.setter.accept(scaled());
-        }
     }
 }

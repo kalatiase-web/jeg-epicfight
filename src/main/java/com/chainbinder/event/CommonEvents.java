@@ -1,6 +1,7 @@
 package com.chainbinder.event;
 
 import com.chainbinder.Config;
+import com.chainbinder.ability.Combat;
 import com.chainbinder.bind.Binding;
 import com.chainbinder.net.Net;
 import com.chainbinder.net.OpenTameScreenPacket;
@@ -37,21 +38,24 @@ public final class CommonEvents {
 
         if (!Taming.isTamed(entity)) return;
 
-        // the mob was being ridden and the rider is gone (dismount, logout, death): give its AI back
+        // the mob was being ridden and the rider is gone (dismount, logout, death): give it back
         if (entity.getPersistentData().getBoolean(Taming.RIDING_FLAG) && !entity.isVehicle()) {
             RideHandler.clearRideState(entity);
         }
+
+        Combat.tick(entity);
 
         if (entity instanceof Mob mob) {
             LivingEntity target = mob.getTarget();
             if (target instanceof Player p && Taming.isOwnedBy(mob, p)) {
                 mob.setTarget(null);
                 mob.setAggressive(false);
-            } else if (target != null && sameOwner(mob, target)) {
+            } else if (target != null && Taming.sameOwner(mob, target)) {
                 mob.setTarget(null);
             }
 
-            if (Taming.follows(mob) && !mob.isVehicle() && !Binding.isBound(mob) && mob.tickCount % 20 == 0) {
+            if (Taming.follows(mob) && !mob.isVehicle() && !Binding.isBound(mob)
+                    && mob.getTarget() == null && mob.tickCount % 20 == 0) {
                 follow(mob);
             }
         }
@@ -74,13 +78,7 @@ public final class CommonEvents {
         }
     }
 
-    private static boolean sameOwner(Entity a, Entity b) {
-        UUID oa = Taming.ownerOf(a);
-        UUID ob = Taming.ownerOf(b);
-        return oa != null && oa.equals(ob);
-    }
-
-    /* ------------------------------------------------------------------ no attacks, no aggro */
+    /* ------------------------------------------------------------------ damage rules + revenge */
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onAttack(LivingAttackEvent event) {
@@ -90,6 +88,14 @@ public final class CommonEvents {
         // chained mobs cannot land a hit, even standing inside their hitbox
         if (attacker instanceof LivingEntity && Binding.isBound(attacker)) {
             event.setCanceled(true);
+            return;
+        }
+
+        // two of your own tames never hurt each other, however the damage was dealt
+        if (Config.TAMED_DONT_FIGHT.get() && attacker != null && Taming.sameOwner(attacker, victim)) {
+            event.setCanceled(true);
+            if (attacker instanceof Mob am) { am.setTarget(null); am.setLastHurtByMob(null); }
+            if (victim instanceof Mob vm) { vm.setTarget(null); vm.setLastHurtByMob(null); }
             return;
         }
 
@@ -105,6 +111,21 @@ public final class CommonEvents {
         if (Config.OWNER_CANNOT_HURT_TAMED.get() && attacker instanceof Player p
                 && Taming.isOwnedBy(victim, p) && !p.isShiftKeyDown()) {
             event.setCanceled(true);
+            return;
+        }
+
+        if (victim.level().isClientSide()) return;
+
+        // something hit you: every tame in range answers it
+        if (victim instanceof Player hurt && attacker instanceof LivingEntity threat
+                && Config.DEFEND_OWNER.get()) {
+            Combat.dispatch(hurt, threat);
+        }
+
+        // you hit something: every tame in range piles on
+        if (attacker instanceof Player hitter && Config.RETALIATE.get()
+                && !Taming.isOwnedBy(victim, hitter)) {
+            Combat.dispatch(hitter, victim);
         }
     }
 
@@ -114,11 +135,17 @@ public final class CommonEvents {
         if (newTarget == null) return;
         LivingEntity self = event.getEntity();
 
-        if (newTarget instanceof Player p && Taming.isOwnedBy(self, p)) {
-            event.setCanceled(true);
-            return;
+        if (newTarget instanceof Player p) {
+            if (Taming.isOwnedBy(self, p)) {
+                event.setCanceled(true);
+                return;
+            }
+            // it has not touched you yet, but it has decided to: that is enough
+            if (!self.level().isClientSide() && Config.DEFEND_OWNER.get()) {
+                Combat.dispatch(p, self);
+            }
         }
-        if (sameOwner(self, newTarget)) {
+        if (Taming.sameOwner(self, newTarget)) {
             event.setCanceled(true);
             return;
         }
@@ -157,8 +184,15 @@ public final class CommonEvents {
     @SubscribeEvent
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        if (event.level instanceof ServerLevel server) {
-            RideHandler.serverTick(server);
+        if (!(event.level instanceof ServerLevel server)) return;
+
+        RideHandler.serverTick(server);
+
+        // catch anything already locked onto a player that never fired a target-change event
+        if (server.getGameTime() % 20 == 0) {
+            for (ServerPlayer player : server.players()) {
+                Combat.sweep(player);
+            }
         }
     }
 

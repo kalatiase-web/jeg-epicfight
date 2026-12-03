@@ -18,6 +18,12 @@ public final class Config {
     public static final ForgeConfigSpec.IntValue MAX_TAMED;
     public static final ForgeConfigSpec.IntValue FOLLOW_RANGE;
     public static final ForgeConfigSpec.BooleanValue RENDER_CHAINS;
+    public static final ForgeConfigSpec.BooleanValue TAMED_DONT_FIGHT;
+    public static final ForgeConfigSpec.BooleanValue DEFEND_OWNER;
+    public static final ForgeConfigSpec.BooleanValue RETALIATE;
+    public static final ForgeConfigSpec.DoubleValue DEFEND_RANGE;
+    public static final ForgeConfigSpec.BooleanValue AUTO_ABILITY;
+    public static final ForgeConfigSpec.BooleanValue RIDE_BOB;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -46,9 +52,24 @@ public final class Config {
                 .define("ownerCannotHurtTamed", true);
         FOLLOW_RANGE = b.comment("How far a following tamed mob will trail behind you before it is teleported to you.")
                 .defineInRange("followTeleportRange", 40, 8, 256);
+        TAMED_DONT_FIGHT = b.comment("Your tamed mobs can never damage each other.")
+                .define("tamedCannotFightEachOther", true);
+        b.pop();
+
+        b.push("combat");
+        DEFEND_OWNER = b.comment("Tamed mobs engage anything that targets you, without being told.")
+                .define("defendOwner", true);
+        RETALIATE = b.comment("Tamed mobs go after whatever you hit.")
+                .define("retaliate", true);
+        DEFEND_RANGE = b.comment("How far from you a tame will answer a threat.")
+                .defineInRange("defendRange", 32.0D, 4.0D, 128.0D);
+        AUTO_ABILITY = b.comment("A mob you are riding keeps using its attacks on its target by itself.")
+                .define("autoAbilityWhileRidden", true);
         b.pop();
 
         b.push("riding");
+        RIDE_BOB = b.comment("The rider bobs and sways with the mob's stride instead of sitting rigid.")
+                .define("rideBodyMotion", true);
         RIDE_SPEED = b.comment("Multiplier on a ridden mob's own movement speed.")
                 .defineInRange("groundSpeedMultiplier", 1.0D, 0.1D, 10.0D);
         FLY_SPEED = b.comment("Multiplier on a ridden flying mob's speed.")

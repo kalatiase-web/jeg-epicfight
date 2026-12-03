@@ -4,6 +4,7 @@ import com.chainbinder.ChainBinder;
 import com.chainbinder.net.AbilityPacket;
 import com.chainbinder.net.JumpPacket;
 import com.chainbinder.net.Net;
+import com.chainbinder.ride.RideHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,14 +35,14 @@ public final class ClientForgeEvents {
         // seat the local player exactly where the server seats them
         Entity vehicle = mc.player.getVehicle();
         if (vehicle instanceof LivingEntity mob && vehicle.getId() == ClientState.rideVehicleId) {
-            Vec3 forward = Vec3.directionFromRotation(0.0F, mc.player.getYRot());
-            mob.setYRot(mc.player.getYRot());
-            mob.yRotO = mob.getYRot();
-            mob.setYHeadRot(mc.player.getYRot());
-            mc.player.setPos(
-                    mob.getX() + forward.x * ClientState.rideOffZ,
-                    mob.getY() + ClientState.rideOffY,
-                    mob.getZ() + forward.z * ClientState.rideOffZ);
+            if (mob.getControllingPassenger() != mc.player) {
+                mob.setYRot(mc.player.getYRot());
+                mob.yRotO = mob.getYRot();
+                mob.setYHeadRot(mc.player.getYRot());
+                mob.yBodyRot = mc.player.getYRot();
+                Vec3 seat = RideHandler.seatPos(mob, ClientState.rideOffY, ClientState.rideOffZ, 1.0F);
+                mc.player.setPos(seat.x, seat.y, seat.z);
+            }
 
             boolean jump = mc.options.keyJump.isDown();
             if (jump != ClientState.lastJump) {
