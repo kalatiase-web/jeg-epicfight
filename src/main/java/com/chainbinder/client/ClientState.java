@@ -13,6 +13,7 @@ public final class ClientState {
     public static int rideVehicleId = -1;
     public static double rideOffY;
     public static double rideOffZ;
+    public static boolean lastJump;
 
     public static void setBound(int entityId, boolean bound) {
         if (bound) BOUND.put(entityId, tick() + 60);
@@ -32,6 +33,7 @@ public final class ClientState {
     public static void clear() {
         BOUND.clear();
         rideVehicleId = -1;
+        lastJump = false;
     }
 
     private static int tick() {

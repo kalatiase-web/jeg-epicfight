@@ -36,6 +36,12 @@ public final class Net {
                 .consumerMainThread(AbilityPacket::handle)
                 .add();
 
+        CHANNEL.messageBuilder(JumpPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(JumpPacket::encode)
+                .decoder(JumpPacket::new)
+                .consumerMainThread(JumpPacket::handle)
+                .add();
+
         CHANNEL.messageBuilder(BoundStatePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(BoundStatePacket::encode)
                 .decoder(BoundStatePacket::new)

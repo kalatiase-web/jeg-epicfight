@@ -136,13 +136,13 @@ public final class RideHandler {
             if (forward != 0.0F) {
                 vertical = -Math.sin(Math.toRadians(player.getXRot())) * speed * forward;
             }
-            if (player.jumping) vertical = speed;
+            if (jumpHeld(player)) vertical = speed;
             mob.setDeltaMovement(flat.x, vertical, flat.z);
             mob.setOnGround(false);
             mob.fallDistance = 0.0F;
         } else {
             double y = current.y;
-            boolean wantsJump = player.jumping;
+            boolean wantsJump = jumpHeld(player);
             // auto-hop a one block ledge instead of grinding into it
             if (!wantsJump && mob.horizontalCollision && flat.lengthSqr() > 1.0E-4D) wantsJump = true;
             if (wantsJump && mob.onGround()) {
@@ -156,6 +156,10 @@ public final class RideHandler {
 
         mob.setSpeed((float) speed);
         mob.hasImpulse = true;
+    }
+
+    private static boolean jumpHeld(Player player) {
+        return player.getPersistentData().getBoolean(com.chainbinder.net.JumpPacket.FLAG);
     }
 
     /**

@@ -2,6 +2,7 @@ package com.chainbinder.client;
 
 import com.chainbinder.ChainBinder;
 import com.chainbinder.net.AbilityPacket;
+import com.chainbinder.net.JumpPacket;
 import com.chainbinder.net.Net;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -41,8 +42,18 @@ public final class ClientForgeEvents {
                     mob.getX() + forward.x * ClientState.rideOffZ,
                     mob.getY() + ClientState.rideOffY,
                     mob.getZ() + forward.z * ClientState.rideOffZ);
-        } else if (vehicle == null && ClientState.rideVehicleId != -1) {
-            ClientState.rideVehicleId = -1;
+
+            boolean jump = mc.options.keyJump.isDown();
+            if (jump != ClientState.lastJump) {
+                ClientState.lastJump = jump;
+                Net.sendToServer(new JumpPacket(jump));
+            }
+        } else {
+            if (vehicle == null && ClientState.rideVehicleId != -1) ClientState.rideVehicleId = -1;
+            if (ClientState.lastJump) {
+                ClientState.lastJump = false;
+                Net.sendToServer(new JumpPacket(false));
+            }
         }
     }
 
