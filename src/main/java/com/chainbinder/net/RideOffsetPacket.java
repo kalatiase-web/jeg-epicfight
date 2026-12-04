@@ -16,12 +16,14 @@ public class RideOffsetPacket {
     public final double offY;
     public final double offZ;
     public final double offX;
+    public final float seatYaw;
 
-    public RideOffsetPacket(int vehicleId, double offY, double offZ, double offX) {
+    public RideOffsetPacket(int vehicleId, double offY, double offZ, double offX, float seatYaw) {
         this.vehicleId = vehicleId;
         this.offY = offY;
         this.offZ = offZ;
         this.offX = offX;
+        this.seatYaw = seatYaw;
     }
 
     public RideOffsetPacket(FriendlyByteBuf buf) {
@@ -29,6 +31,7 @@ public class RideOffsetPacket {
         this.offY = buf.readDouble();
         this.offZ = buf.readDouble();
         this.offX = buf.readDouble();
+        this.seatYaw = buf.readFloat();
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -36,11 +39,12 @@ public class RideOffsetPacket {
         buf.writeDouble(this.offY);
         buf.writeDouble(this.offZ);
         buf.writeDouble(this.offX);
+        buf.writeFloat(this.seatYaw);
     }
 
     public boolean handle(Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> com.chainbinder.client.ClientHooks.setRideOffset(this.vehicleId, this.offY, this.offZ, this.offX)));
+                () -> () -> com.chainbinder.client.ClientHooks.setRideOffset(this.vehicleId, this.offY, this.offZ, this.offX, this.seatYaw)));
         ctx.get().setPacketHandled(true);
         return true;
     }

@@ -19,6 +19,7 @@ public final class Taming {
     private static final String OFF_Y = "chainbinder_mount_y";
     private static final String OFF_Z = "chainbinder_mount_z";
     private static final String OFF_X = "chainbinder_mount_x";
+    private static final String OFF_YAW = "chainbinder_mount_yaw";
     private static final String FOLLOW = "chainbinder_follow";
     private static final String FLIGHT = "chainbinder_flight";
     private static final String GUARD = "chainbinder_guard";
@@ -108,6 +109,11 @@ public final class Taming {
         return e.getPersistentData().getDouble(OFF_X);
     }
 
+    /** Which way the rider faces, in degrees from the mob's own forward. */
+    public static float seatYaw(LivingEntity e) {
+        return e.getPersistentData().getFloat(OFF_YAW);
+    }
+
     /**
      * First guess at where the back is, from the mob's own collision shape: wide low bodies are
      * quadrupeds and you sit high on them, tall narrow ones are bipeds and you sit at the
@@ -131,12 +137,12 @@ public final class Taming {
     }
 
     public static void tame(LivingEntity e, Player owner, boolean mountable, double offY, double offZ,
-                           double offX, boolean follow, int flight, boolean guard) {
+                           double offX, boolean follow, int flight, boolean guard, float seatYaw) {
         CompoundTag d = e.getPersistentData();
         d.putUUID(OWNER, owner.getUUID());
         d.putString(OWNER_NAME, owner.getGameProfile().getName());
         writeCrossModOwner(e, owner.getUUID(), owner.getGameProfile().getName());
-        apply(e, mountable, offY, offZ, offX, follow, flight, guard);
+        apply(e, mountable, offY, offZ, offX, follow, flight, guard, seatYaw);
         if (e instanceof Mob mob) {
             mob.setPersistenceRequired();
             mob.setAggressive(false);
@@ -145,12 +151,13 @@ public final class Taming {
     }
 
     public static void apply(LivingEntity e, boolean mountable, double offY, double offZ, double offX,
-                             boolean follow, int flight, boolean guard) {
+                             boolean follow, int flight, boolean guard, float seatYaw) {
         CompoundTag d = e.getPersistentData();
         d.putBoolean(MOUNTABLE, mountable);
         d.putDouble(OFF_Y, offY);
         d.putDouble(OFF_Z, offZ);
         d.putDouble(OFF_X, offX);
+        d.putFloat(OFF_YAW, seatYaw);
         d.putBoolean(FOLLOW, follow);
         d.putInt(FLIGHT, flight);
         d.putBoolean(GUARD, guard);
@@ -212,6 +219,7 @@ public final class Taming {
         d.remove(OFF_Y);
         d.remove(OFF_Z);
         d.remove(OFF_X);
+        d.remove(OFF_YAW);
         d.remove(FOLLOW);
         d.remove(FLIGHT);
         d.remove(GUARD);

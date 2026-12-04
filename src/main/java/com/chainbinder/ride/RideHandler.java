@@ -108,7 +108,7 @@ public final class RideHandler {
 
         mob.level().playSound(null, mob.blockPosition(), SoundEvents.CHAIN_HIT, SoundSource.NEUTRAL, 0.8F, 1.3F);
         com.chainbinder.net.Net.sendToPlayer(player, new com.chainbinder.net.RideOffsetPacket(
-                mob.getId(), Taming.offsetY(mob), Taming.offsetZ(mob), Taming.offsetX(mob)));
+                mob.getId(), Taming.offsetY(mob), Taming.offsetZ(mob), Taming.offsetX(mob), Taming.seatYaw(mob)));
         return true;
     }
 

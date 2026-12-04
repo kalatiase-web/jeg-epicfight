@@ -20,6 +20,8 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue RENDER_CHAINS;
     public static final ForgeConfigSpec.BooleanValue TAMED_DONT_FIGHT;
     public static final ForgeConfigSpec.BooleanValue STRIP_TARGET_GOALS;
+    public static final ForgeConfigSpec.BooleanValue IMMUNE_TO_PET_AOE;
+    public static final ForgeConfigSpec.BooleanValue RESTORE_ON_DEATH;
     public static final ForgeConfigSpec.BooleanValue DEFEND_OWNER;
     public static final ForgeConfigSpec.BooleanValue RETALIATE;
     public static final ForgeConfigSpec.DoubleValue DEFEND_RANGE;
@@ -37,7 +39,7 @@ public final class Config {
 
         b.push("staff");
         RADIUS = b.comment("Radius in blocks of the binding pulse.")
-                .defineInRange("radius", 50, 4, 192);
+                .defineInRange("radius", 24, 4, 192);
         ANCHOR_DURATION = b.comment("How long the embedded staff stays in the ground, in ticks (20 = 1s).")
                 .defineInRange("anchorDurationTicks", 1200, 20, 72000);
         STAFF_COOLDOWN = b.comment("Cooldown on the staff after the anchor expires or is pulled, in ticks.")
@@ -55,6 +57,15 @@ public final class Config {
                 .defineInRange("maxTamedPerPlayer", 0, 0, 10000);
         TAMED_CANNOT_HURT_OWNER = b.comment("Your tamed mobs can never damage you, even modded ones that bypass targeting.")
                 .define("tamedCannotHurtOwner", true);
+        IMMUNE_TO_PET_AOE = b.comment("Also block damage that names no attacker while one of your tames is fighting",
+                        "nearby. Area attacks from generated mods often leave the attacker blank, which is",
+                        "how a tame's own move kills you while it is aiming at something else.",
+                        "Environmental damage - falling, drowning, the void and so on - still applies.")
+                .define("immuneToPetAreaAttacks", true);
+        RESTORE_ON_DEATH = b.comment("Bring your tames back when you respawn if they vanished on your death.",
+                        "Mobs built to exist only while hunting a player delete themselves when that",
+                        "player dies, which otherwise loses the tame and its vault entry for good.")
+                .define("restoreTamesOnDeath", true);
         OWNER_CANNOT_HURT_TAMED = b.comment("You cannot damage your own tamed mobs unless you are sneaking.")
                 .define("ownerCannotHurtTamed", true);
         FOLLOW_RANGE = b.comment("How far a following tamed mob will trail behind you before it is teleported to you.")

@@ -37,11 +37,19 @@
   "chainbinder.screen.flight.auto_no": "Flight: auto (ground)",
   "chainbinder.screen.flight.always": "Flight: always on",
   "chainbinder.screen.flight.never": "Flight: never",
-  "chainbinder.screen.pick_hint": "Left-click the body to seat - right-drag spins both axes, scroll zooms, arrows nudge",
+  "chainbinder.screen.pick_hint": "Click the body to seat - right-drag spins, shift+right-drag pans, scroll zooms",
   "chainbinder.msg.no_pet": "No bound creature nearby.",
   "chainbinder.msg.no_target": "Nothing to set it on.",
   "chainbinder.screen.view": "Reset view",
   "chainbinder.msg.already_tameable": "%s already has a taming system of its own - bind rejected.",
   "chainbinder.screen.rider.on": "Rider preview: ON",
-  "chainbinder.screen.rider.off": "Rider preview: OFF"
+  "chainbinder.screen.rider.off": "Rider preview: OFF",
+  "chainbinder.screen.preset.back": "Back",
+  "chainbinder.screen.preset.neck": "Neck",
+  "chainbinder.screen.preset.head": "Head",
+  "chainbinder.screen.preset.side": "Side",
+  "chainbinder.screen.facing.forward": "Facing: forward",
+  "chainbinder.screen.facing.left": "Facing: left",
+  "chainbinder.screen.facing.back": "Facing: backward",
+  "chainbinder.screen.facing.right": "Facing: right"
 }

@@ -29,9 +29,10 @@ public class TameChoicePacket {
     public final int flight;
     public final boolean guard;
     public final double offX;
+    public final float seatYaw;
 
     public TameChoicePacket(int entityId, boolean mountable, double offY, double offZ,
-                            boolean follow, boolean release, int flight, boolean guard, double offX) {
+                            boolean follow, boolean release, int flight, boolean guard, double offX, float seatYaw) {
         this.entityId = entityId;
         this.mountable = mountable;
         this.offY = offY;
@@ -41,6 +42,7 @@ public class TameChoicePacket {
         this.flight = flight;
         this.guard = guard;
         this.offX = offX;
+        this.seatYaw = seatYaw;
     }
 
     public TameChoicePacket(FriendlyByteBuf buf) {
@@ -53,6 +55,7 @@ public class TameChoicePacket {
         this.flight = buf.readVarInt();
         this.guard = buf.readBoolean();
         this.offX = buf.readDouble();
+        this.seatYaw = buf.readFloat();
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -65,6 +68,7 @@ public class TameChoicePacket {
         buf.writeVarInt(this.flight);
         buf.writeBoolean(this.guard);
         buf.writeDouble(this.offX);
+        buf.writeFloat(this.seatYaw);
     }
 
     public boolean handle(Supplier<NetworkEvent.Context> ctx) {
@@ -94,10 +98,10 @@ public class TameChoicePacket {
 
             if (Taming.isTamed(target)) {
                 if (!Taming.isOwnedBy(target, player)) return;
-                Taming.apply(target, this.mountable, y, z, sideways, this.follow, flight, this.guard);
+                Taming.apply(target, this.mountable, y, z, sideways, this.follow, flight, this.guard, this.seatYaw);
                 if (target.getPassengers().contains(player)) {
                     RideHandler.place(player, target, 1.0F);
-                    Net.sendToPlayer(player, new RideOffsetPacket(target.getId(), y, z, sideways));
+                    Net.sendToPlayer(player, new RideOffsetPacket(target.getId(), y, z, sideways, this.seatYaw));
                 }
                 return;
             }
@@ -126,7 +130,7 @@ public class TameChoicePacket {
                 }
             }
 
-            Taming.tame(target, player, this.mountable, y, z, sideways, this.follow, flight, this.guard);
+            Taming.tame(target, player, this.mountable, y, z, sideways, this.follow, flight, this.guard, this.seatYaw);
             Binding.release(target);
             PetVaultBridge.onTamed(player, target);
             target.level().playSound(null, target.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,

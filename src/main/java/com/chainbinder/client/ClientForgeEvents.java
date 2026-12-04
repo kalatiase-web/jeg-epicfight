@@ -42,6 +42,9 @@ public final class ClientForgeEvents {
                 mob.yBodyRot = mc.player.getYRot();
                 Vec3 seat = RideHandler.seatPos(mob, ClientState.rideOffY, ClientState.rideOffZ, ClientState.rideOffX, 1.0F);
                 mc.player.setPos(seat.x, seat.y, seat.z);
+                // sit the way the seat was designed, not always facing the mob's nose
+                mc.player.yBodyRot = mob.getYRot() + ClientState.rideYaw;
+                mc.player.yBodyRotO = mc.player.yBodyRot;
             }
 
             boolean jump = mc.options.keyJump.isDown();

@@ -14,6 +14,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -110,10 +112,20 @@ public final class CommonEvents {
 
         // your tamed mobs can never hurt you - this also catches mobs from mods that deal damage
         // directly in their own tick instead of going through the targeting system
-        if (Config.TAMED_CANNOT_HURT_OWNER.get() && victim instanceof Player p
-                && attacker != null && Taming.isOwnedBy(attacker, p)) {
-            event.setCanceled(true);
-            return;
+        if (Config.TAMED_CANNOT_HURT_OWNER.get() && victim instanceof Player p) {
+            Entity direct = event.getSource().getDirectEntity();
+            if ((attacker != null && Taming.isOwnedBy(attacker, p))
+                    || (direct != null && Taming.isOwnedBy(direct, p))) {
+                event.setCanceled(true);
+                return;
+            }
+            // An area attack that names nobody, with one of your tames swinging nearby: that is
+            // its move catching you by accident, which is the one way they could still kill you.
+            if (Config.IMMUNE_TO_PET_AOE.get() && attacker == null && direct == null
+                    && !environmental(event.getSource()) && tameFightingNear(p)) {
+                event.setCanceled(true);
+                return;
+            }
         }
 
         // and you cannot swat your own pet by accident; sneak if you really mean it
@@ -150,6 +162,24 @@ public final class CommonEvents {
      * let the set stand - it is cleared at the start of the next tick, before any AI reads it, and
      * a tame can never damage its owner regardless.
      */
+    /** Damage the world deals you regardless of any mob: never blocked. */
+    private static boolean environmental(DamageSource source) {
+        return source.is(DamageTypes.FALL) || source.is(DamageTypes.IN_WALL)
+                || source.is(DamageTypes.DROWN) || source.is(DamageTypes.STARVE)
+                || source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.CRAMMING)
+                || source.is(DamageTypes.FLY_INTO_WALL) || source.is(DamageTypes.FREEZE)
+                || source.is(DamageTypes.DRY_OUT) || source.is(DamageTypes.GENERIC_KILL)
+                || source.is(DamageTypes.ON_FIRE) || source.is(DamageTypes.LAVA)
+                || source.is(DamageTypes.IN_FIRE) || source.is(DamageTypes.HOT_FLOOR)
+                || source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH);
+    }
+
+    private static boolean tameFightingNear(Player owner) {
+        AABB box = owner.getBoundingBox().inflate(24.0D);
+        return !owner.level().getEntitiesOfClass(Mob.class, box,
+                m -> m.isAlive() && Taming.isOwnedBy(m, owner)).isEmpty();
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity newTarget = event.getNewTarget();
