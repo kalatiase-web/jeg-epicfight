@@ -50,6 +50,9 @@ public final class CommonEvents {
         Combat.tick(entity);
 
         if (entity instanceof Mob mob) {
+            // No target goals means it can never decide to come for you on its own.
+            if (Config.STRIP_TARGET_GOALS.get()) Targets.stripTargetGoals(mob);
+
             LivingEntity target = mob.getTarget();
             boolean unwanted = Targets.unwanted(mob, target);
 

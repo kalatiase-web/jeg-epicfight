@@ -55,5 +55,23 @@ public final class Targets {
         return Taming.sameOwner(mob, target);
     }
 
+    /**
+     * Takes a tamed mob's target-picking goals away. Those goals are the only thing that makes a
+     * mob decide, by itself, that you are worth attacking - the Super Sniffer for instance never
+     * sets a target anywhere in its own code, it only reads the one its goals chose. Strip them
+     * and the mob cannot aggro its owner at all, while nothing of its target field is ever blanked.
+     *
+     * Goals are rebuilt every time the entity is constructed, so this has to be re-applied each
+     * time a tame loads in, which is why it runs from the tick handler.
+     */
+    public static void stripTargetGoals(Mob mob) {
+        try {
+            if (mob.targetSelector.getAvailableGoals().isEmpty()) return;
+            mob.targetSelector.removeAllGoals(goal -> true);
+        } catch (Throwable ignored) {
+            // a mob with an unusual goal setup is not worth crashing over
+        }
+    }
+
     private Targets() {}
 }

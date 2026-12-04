@@ -16,23 +16,28 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Taming / mount UI. Shows the mob's actual model side on; click or drag anywhere on it to choose
- * the exact point the player will sit, with a ghost of the rider drawn where they would end up.
+ * Taming / mount UI.
+ *
+ * The mob's real model is drawn in a viewport you can spin on both axes and zoom into, with your
+ * own player model shown sitting wherever the seat currently is. Clicking the model puts the seat
+ * exactly where you clicked: the click is run back through the same transform the model was drawn
+ * with, so the point you pick is the point on the body you can see, from any angle.
  */
 public class TameScreen extends Screen {
 
-    private static final int PANEL_W = 320;
-    private static final int PANEL_H = 236;
+    private static final int PANEL_W = 340;
+    private static final int PANEL_H = 246;
 
     private static final int BG = 0xEE0D1115;
     private static final int VIEW_BG = 0xFF141A20;
     private static final int EDGE = 0xFF3FE8D0;
     private static final int EDGE_SOFT = 0x553FE8D0;
     private static final int MARKER = 0xFFFFD24A;
-    private static final int GHOST = 0x883FE8D0;
 
     private final LivingEntity target;
     private final boolean settingsMode;
@@ -47,20 +52,25 @@ public class TameScreen extends Screen {
     private double offY;
     private double offZ;
     private double offX;
-    /** 90 is a side view, 180 is the front. Free-spin with a right-drag. */
+
     private float viewYaw = 90.0F;
+    private float viewPitch = 0.0F;
     private float zoom = 1.0F;
     private float baseScale = 16.0F;
+    private boolean showRider = true;
 
     private Button mountButton;
     private Button flightButton;
     private Button followButton;
     private Button guardButton;
+    private Button riderButton;
 
-    // viewport, recomputed in init()
     private int viewX0, viewY0, viewX1, viewY1;
     private float scale;
     private int originX, originY;
+
+    /** The exact transform the model was last drawn with; marker and picking both go through it. */
+    private Matrix4f viewMatrix;
 
     public TameScreen(LivingEntity target, OpenTameScreenPacket packet) {
         super(Component.translatable(packet.settingsMode
@@ -89,19 +99,19 @@ public class TameScreen extends Screen {
 
         this.viewX0 = x0 + 12;
         this.viewY0 = y0 + 30;
-        this.viewX1 = x0 + 156;
-        this.viewY1 = y0 + 200;
+        this.viewX1 = x0 + 176;
+        this.viewY1 = y0 + 210;
 
         float h = Math.max(0.5F, this.target.getBbHeight());
         float w = Math.max(0.5F, this.target.getBbWidth());
-        float byHeight = (this.viewY1 - this.viewY0 - 26) / h;
+        float byHeight = (this.viewY1 - this.viewY0 - 30) / h;
         float byWidth = (this.viewX1 - this.viewX0 - 24) / Math.max(w, h * 0.35F);
         this.baseScale = Math.max(4.0F, Math.min(byHeight, byWidth));
         this.scale = this.baseScale * this.zoom;
         this.originX = (this.viewX0 + this.viewX1) / 2;
-        this.originY = this.viewY1 - 14;
+        this.originY = this.viewY1 - 18;
 
-        int bx = x0 + 164;
+        int bx = x0 + 184;
         int bw = 144;
         int by = y0 + 32;
 
@@ -125,34 +135,42 @@ public class TameScreen extends Screen {
             this.guardButton.setMessage(guardLabel());
         }).bounds(bx, by + 66, bw, 20).build());
 
+        this.riderButton = this.addRenderableWidget(Button.builder(riderLabel(), b -> {
+            this.showRider = !this.showRider;
+            this.riderButton.setMessage(riderLabel());
+        }).bounds(bx, by + 88, bw, 20).build());
+
         this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.view"), b -> {
             this.viewYaw = 90.0F;
+            this.viewPitch = 0.0F;
             this.zoom = 1.0F;
             this.scale = this.baseScale;
-        }).bounds(bx, by + 88, bw, 20).build());
+        }).bounds(bx, by + 110, bw, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.auto"), b -> {
             this.offY = this.autoY;
             this.offZ = this.autoZ;
             this.offX = 0.0D;
-        }).bounds(bx, by + 110, bw, 20).build());
+        }).bounds(bx, by + 132, bw, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.translatable(this.settingsMode
                 ? "chainbinder.screen.save" : "chainbinder.screen.confirm"), b -> {
             send(false);
             this.onClose();
-        }).bounds(bx, by + 136, bw, 20).build());
+        }).bounds(bx, by + 158, bw, 20).build());
 
         if (this.settingsMode) {
             this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.release")
                     .withStyle(ChatFormatting.RED), b -> {
                 send(true);
                 this.onClose();
-            }).bounds(bx, by + 158, bw, 20).build());
+            }).bounds(bx, by + 180, (bw / 2) - 2, 20).build());
+            this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.cancel"),
+                    b -> this.onClose()).bounds(bx + (bw / 2) + 2, by + 180, (bw / 2) - 2, 20).build());
+        } else {
+            this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.cancel"),
+                    b -> this.onClose()).bounds(bx, by + 180, bw, 20).build());
         }
-
-        this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.cancel"),
-                b -> this.onClose()).bounds(bx, by + 180, bw, 20).build());
     }
 
     private void send(boolean release) {
@@ -178,6 +196,12 @@ public class TameScreen extends Screen {
                 .withStyle(this.guard ? ChatFormatting.AQUA : ChatFormatting.GRAY);
     }
 
+    private Component riderLabel() {
+        return Component.translatable(this.showRider
+                        ? "chainbinder.screen.rider.on" : "chainbinder.screen.rider.off")
+                .withStyle(ChatFormatting.GRAY);
+    }
+
     private Component flightLabel() {
         String key = switch (this.flight) {
             case Taming.FLIGHT_ALWAYS -> "chainbinder.screen.flight.always";
@@ -194,46 +218,34 @@ public class TameScreen extends Screen {
         return mx >= this.viewX0 && mx <= this.viewX1 && my >= this.viewY0 && my <= this.viewY1;
     }
 
-    private double phi() {
-        return Math.toRadians(this.viewYaw - 90.0F);
+    /** Where the seat point lands on screen, through the model's own transform. */
+    private Vector3f seatOnScreen() {
+        if (this.viewMatrix == null) return null;
+        Vector3f p = new Vector3f((float) this.offX, (float) this.offY, (float) this.offZ);
+        this.viewMatrix.transformPosition(p);
+        return p;
     }
 
-    /** Seat point to screen: how far across the viewport it sits at this rotation. */
-    private double acrossScreen() {
-        return this.offZ * Math.cos(phi()) - this.offX * Math.sin(phi());
-    }
-
-    /** Seat point into the screen: untouched when you click, so you can refine from any angle. */
-    private double intoScreen() {
-        return this.offZ * Math.sin(phi()) + this.offX * Math.cos(phi());
-    }
-
+    /**
+     * Run the click back through the inverse of the model's transform, keeping the depth the seat
+     * already had. That way the two axes you can see follow the mouse and the one you cannot see
+     * stays put, so you spin the model and refine from another angle.
+     */
     private void pick(double mx, double my) {
-        double cos = Math.cos(phi());
-        double sin = Math.sin(phi());
-        double across = (mx - this.originX) / this.scale;
-        double depth = intoScreen();
+        if (this.viewMatrix == null) return;
+        Vector3f current = seatOnScreen();
+        if (current == null) return;
 
-        double limit = Math.max(1.5D, this.target.getBbWidth() * 1.6D);
-        double z = across * cos + depth * sin;
-        double x = -across * sin + depth * cos;
+        Vector3f click = new Vector3f((float) mx, (float) my, current.z);
+        new Matrix4f(this.viewMatrix).invert().transformPosition(click);
 
-        this.offZ = Math.max(-limit, Math.min(limit, z));
-        this.offX = Math.max(-limit, Math.min(limit, x));
-        this.offY = Math.max(0.0D, Math.min(this.target.getBbHeight() + 1.0D,
-                (this.originY - my) / this.scale));
+        double limit = Math.max(2.0D, this.target.getBbWidth() * 2.0D);
+        this.offX = Math.max(-limit, Math.min(limit, click.x));
+        this.offZ = Math.max(-limit, Math.min(limit, click.z));
+        this.offY = Math.max(0.0D, Math.min(this.target.getBbHeight() + 1.5D, click.y));
+
         this.mountable = true;
         this.mountButton.setMessage(mountLabel());
-    }
-
-    @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
-        if (inView(mx, my)) {
-            this.zoom = (float) Math.max(0.25D, Math.min(8.0D, this.zoom * Math.pow(1.15D, delta)));
-            this.scale = this.baseScale * this.zoom;
-            return true;
-        }
-        return super.mouseScrolled(mx, my, delta);
     }
 
     @Override
@@ -252,36 +264,39 @@ public class TameScreen extends Screen {
             return true;
         }
         if (button == 1) {
-            // right-drag spins the model so you can reach any side of it
-            this.viewYaw = (this.viewYaw + (float) dx * 1.6F) % 360.0F;
+            // right-drag spins the model on both axes
+            this.viewYaw = (this.viewYaw + (float) dx * 1.5F) % 360.0F;
+            this.viewPitch = Mth.clamp(this.viewPitch + (float) dy * 1.5F, -89.0F, 89.0F);
             return true;
         }
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
+    public boolean mouseScrolled(double mx, double my, double delta) {
+        if (inView(mx, my)) {
+            this.zoom = (float) Math.max(0.2D, Math.min(12.0D, this.zoom * Math.pow(1.15D, delta)));
+            this.scale = this.baseScale * this.zoom;
+            return true;
+        }
+        return super.mouseScrolled(mx, my, delta);
+    }
+
+    @Override
     public boolean keyPressed(int key, int scan, int mods) {
         double step = (mods & GLFW.GLFW_MOD_SHIFT) != 0 ? 0.01D : 0.05D;
         switch (key) {
-            case GLFW.GLFW_KEY_UP -> { this.offY = Math.min(this.target.getBbHeight() + 1.0D, this.offY + step); return true; }
+            case GLFW.GLFW_KEY_UP -> { this.offY = Math.min(this.target.getBbHeight() + 1.5D, this.offY + step); return true; }
             case GLFW.GLFW_KEY_DOWN -> { this.offY = Math.max(0.0D, this.offY - step); return true; }
-            case GLFW.GLFW_KEY_RIGHT -> { nudgeAcross(step); return true; }
-            case GLFW.GLFW_KEY_LEFT -> { nudgeAcross(-step); return true; }
+            case GLFW.GLFW_KEY_RIGHT -> { this.offZ += step; return true; }
+            case GLFW.GLFW_KEY_LEFT -> { this.offZ -= step; return true; }
+            case GLFW.GLFW_KEY_PAGE_UP -> { this.offX += step; return true; }
+            case GLFW.GLFW_KEY_PAGE_DOWN -> { this.offX -= step; return true; }
             case GLFW.GLFW_KEY_Q -> { this.viewYaw = (this.viewYaw - 15.0F) % 360.0F; return true; }
             case GLFW.GLFW_KEY_E -> { this.viewYaw = (this.viewYaw + 15.0F) % 360.0F; return true; }
             default -> { }
         }
         return super.keyPressed(key, scan, mods);
-    }
-
-    /** Nudges the seat along whichever axis is currently left-to-right on screen. */
-    private void nudgeAcross(double step) {
-        double cos = Math.cos(phi());
-        double sin = Math.sin(phi());
-        double across = acrossScreen() + step;
-        double depth = intoScreen();
-        this.offZ = across * cos + depth * sin;
-        this.offX = -across * sin + depth * cos;
     }
 
     /* ------------------------------------------------------------------ drawing */
@@ -303,14 +318,11 @@ public class TameScreen extends Screen {
 
         gui.drawCenteredString(this.font, this.title, this.width / 2, y0 + 10, 0xFF3FE8D0);
 
-        // model viewport
         gui.fill(this.viewX0, this.viewY0, this.viewX1, this.viewY1, VIEW_BG);
         gui.fill(this.viewX0, this.viewY0, this.viewX1, this.viewY0 + 1, EDGE_SOFT);
         gui.fill(this.viewX0, this.viewY1 - 1, this.viewX1, this.viewY1, EDGE_SOFT);
         gui.fill(this.viewX0, this.viewY0, this.viewX0 + 1, this.viewY1, EDGE_SOFT);
         gui.fill(this.viewX1 - 1, this.viewY0, this.viewX1, this.viewY1, EDGE_SOFT);
-        // ground line
-        gui.fill(this.viewX0 + 6, this.originY, this.viewX1 - 6, this.originY + 1, 0x44FFFFFF);
 
         gui.enableScissor(this.viewX0 + 1, this.viewY0 + 1, this.viewX1 - 1, this.viewY1 - 1);
         drawModel(gui, partialTick);
@@ -319,8 +331,7 @@ public class TameScreen extends Screen {
 
         super.render(gui, mouseX, mouseY, partialTick);
 
-        String nums = String.format("height %.2f   forward %.2f   side %.2f   zoom %.1fx",
-                this.offY, this.offZ, this.offX, this.zoom);
+        String nums = String.format("h %.2f  fwd %.2f  side %.2f   %.1fx", this.offY, this.offZ, this.offX, this.zoom);
         gui.drawCenteredString(this.font, Component.literal(nums).withStyle(ChatFormatting.GRAY),
                 (this.viewX0 + this.viewX1) / 2, this.viewY1 + 6, 0xFF8FA3AC);
         gui.drawCenteredString(this.font, Component.translatable("chainbinder.screen.pick_hint")
@@ -328,25 +339,39 @@ public class TameScreen extends Screen {
     }
 
     private void drawModel(GuiGraphics gui, float partialTick) {
+        PoseStack pose = gui.pose();
         try {
             float bodyYaw = Mth.rotLerp(partialTick, this.target.yBodyRotO, this.target.yBodyRot);
-            float side = this.viewYaw;
 
-            PoseStack pose = gui.pose();
             pose.pushPose();
-            pose.translate(this.originX, this.originY, 60.0F);
+            pose.translate(this.originX, this.originY, 80.0F);
             pose.scale(this.scale, -this.scale, this.scale);
-            pose.mulPose(Axis.YP.rotationDegrees(bodyYaw - 180.0F + side));
+            pose.mulPose(Axis.XP.rotationDegrees(this.viewPitch));
+            pose.mulPose(Axis.YP.rotationDegrees(bodyYaw - 180.0F + this.viewYaw));
+
+            // capture the exact transform so the marker and the picking agree with what is drawn
+            this.viewMatrix = new Matrix4f(pose.last().pose());
 
             Lighting.setupForEntityInInventory();
             EntityRenderDispatcher dispatcher = this.minecraft.getEntityRenderDispatcher();
             dispatcher.setRenderShadow(false);
             MultiBufferSource.BufferSource buffers = this.minecraft.renderBuffers().bufferSource();
             dispatcher.render(this.target, 0.0D, 0.0D, 0.0D, 0.0F, partialTick, pose, buffers, 15728880);
+
+            if (this.showRider && this.minecraft.player != null) {
+                pose.pushPose();
+                pose.translate(this.offX, this.offY, this.offZ);
+                float riderYaw = Mth.rotLerp(partialTick,
+                        this.minecraft.player.yBodyRotO, this.minecraft.player.yBodyRot);
+                pose.mulPose(Axis.YP.rotationDegrees(riderYaw - 180.0F));
+                dispatcher.render(this.minecraft.player, 0.0D, 0.0D, 0.0D, 0.0F, partialTick,
+                        pose, buffers, 15728880);
+                pose.popPose();
+            }
+
             buffers.endBatch();
             dispatcher.setRenderShadow(true);
             Lighting.setupFor3DItems();
-
             pose.popPose();
         } catch (Exception ignored) {
             // some modded renderers refuse to draw outside the world; fall back to an outline
@@ -357,16 +382,12 @@ public class TameScreen extends Screen {
     }
 
     private void drawSeatMarker(GuiGraphics gui) {
-        int sx = (int) Math.round(this.originX + acrossScreen() * this.scale);
-        int sy = (int) Math.round(this.originY - this.offY * this.scale);
-
-        // ghost of the rider, so you can see what you are actually choosing
-        int pw = Math.max(2, (int) (0.6F * this.scale));
-        int ph = Math.max(4, (int) (1.5F * this.scale));
-        gui.fill(sx - pw / 2, sy - ph, sx + pw / 2, sy, GHOST);
-
-        gui.fill(sx - 6, sy, sx + 7, sy + 1, MARKER);
-        gui.fill(sx, sy - 6, sx + 1, sy + 7, MARKER);
+        Vector3f p = seatOnScreen();
+        if (p == null) return;
+        int sx = (int) Math.round(p.x);
+        int sy = (int) Math.round(p.y);
+        gui.fill(sx - 7, sy, sx + 8, sy + 1, MARKER);
+        gui.fill(sx, sy - 7, sx + 1, sy + 8, MARKER);
     }
 
     @Override

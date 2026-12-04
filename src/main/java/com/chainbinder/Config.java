@@ -19,6 +19,7 @@ public final class Config {
     public static final ForgeConfigSpec.IntValue FOLLOW_RANGE;
     public static final ForgeConfigSpec.BooleanValue RENDER_CHAINS;
     public static final ForgeConfigSpec.BooleanValue TAMED_DONT_FIGHT;
+    public static final ForgeConfigSpec.BooleanValue STRIP_TARGET_GOALS;
     public static final ForgeConfigSpec.BooleanValue DEFEND_OWNER;
     public static final ForgeConfigSpec.BooleanValue RETALIATE;
     public static final ForgeConfigSpec.DoubleValue DEFEND_RANGE;
@@ -79,6 +80,11 @@ public final class Config {
         b.pop();
 
         b.push("combat");
+        STRIP_TARGET_GOALS = b.comment("Take a tamed mob's own target-picking goals away entirely.",
+                        "This is what makes a tame unable to aggro you at all: with no target goals it",
+                        "never chooses a target by itself, and Chain Binder hands it threats instead.",
+                        "Turning this off lets a tame pick its own fights, you included.")
+                .define("stripTargetGoals", true);
         DEFEND_OWNER = b.comment("Tamed mobs engage anything that targets you, without being told.")
                 .define("defendOwner", true);
         RETALIATE = b.comment("Tamed mobs go after whatever you hit.")
@@ -92,8 +98,9 @@ public final class Config {
         b.pop();
 
         b.push("riding");
-        RIDE_BOB = b.comment("The rider bobs and sways with the mob's stride instead of sitting rigid.")
-                .define("rideBodyMotion", true);
+        RIDE_BOB = b.comment("Add a stride bob and sway to the rider. Off: the rider is locked rigidly",
+                        "to the chosen point and moves only as the mob's body actually moves.")
+                .define("rideBodyMotion", false);
         RIDE_SPEED = b.comment("Multiplier on a ridden mob's own natural walking speed. 1.0 keeps it exactly as it was.")
                 .defineInRange("groundSpeedMultiplier", 1.0D, 0.1D, 10.0D);
         FLY_SPEED = b.comment("Multiplier on a ridden flying mob's natural speed. 1.0 keeps it exactly as it was.")
