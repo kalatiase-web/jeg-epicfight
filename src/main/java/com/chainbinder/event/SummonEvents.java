@@ -33,8 +33,16 @@ public final class SummonEvents {
 
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent event) {
-        if (!Config.ADOPT_SUMMONS.get()) return;
         if (event.getLevel().isClientSide()) return;
+
+        // Scrub the bare "Owner" tag older builds wrote into ForgeData. This runs as the entity
+        // loads in, before any of its own tick code, so a mob tamed by an older build is cleaned
+        // rather than handing its own mod a tag it will read as its own.
+        if (event.getEntity() instanceof LivingEntity existing) {
+            Taming.stripLegacyOwner(existing);
+        }
+
+        if (!Config.ADOPT_SUMMONS.get()) return;
         if (!(event.getEntity() instanceof Mob fresh)) return;
 
         // brand new only: chunk loading fires this too, for mobs that have been around for ages

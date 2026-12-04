@@ -38,6 +38,8 @@ public final class CommonEvents {
 
         if (!Taming.isTamed(entity)) return;
 
+        Taming.stripLegacyOwner(entity);
+
         // the mob was being ridden and the rider is gone (dismount, logout, death): give it back
         if (entity.getPersistentData().getBoolean(Taming.RIDING_FLAG) && !entity.isVehicle()) {
             RideHandler.clearRideState(entity);

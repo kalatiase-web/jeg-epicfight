@@ -25,11 +25,19 @@ public final class Taming {
     private static final String SUBTAME = "chainbinder_subtame";
 
     /**
-     * Mirror of the owner id under the key other pet mods look for when they scan an entity's
-     * saved NBT. Writing it means Chain Binder tames turn up in those mods' menus with no
-     * dependency in either direction.
+     * Sub-compound used purely so other pet mods can discover a Chain Binder tame when they scan
+     * an entity's saved NBT, with no dependency in either direction.
+     *
+     * This lives in a compound of its own, and NOT as a bare "Owner" at the top of ForgeData,
+     * which is where it used to be. ForgeData is also where MCreator-generated mods keep all of
+     * their own entity data, so a plain "Owner" there is read by their procedures as if it were
+     * theirs - which crashed Terramity's Super Sniffer the moment it was tamed. Nothing of ours
+     * goes in that tag now unless it is namespaced.
      */
-    private static final String SHARED_OWNER = "Owner";
+    private static final String CROSS_MOD = "chainbinder";
+    private static final String CROSS_MOD_OWNER = "Owner";
+    /** Where the bare key used to be written, up to 1.3. Cleaned off any mob we still own. */
+    private static final String LEGACY_OWNER = "Owner";
 
     public static final String RIDE_PREV_NO_AI = "chainbinder_ride_prev_noai";
     public static final String RIDE_PREV_NO_GRAV = "chainbinder_ride_prev_nograv";
@@ -126,8 +134,8 @@ public final class Taming {
                            double offX, boolean follow, int flight, boolean guard) {
         CompoundTag d = e.getPersistentData();
         d.putUUID(OWNER, owner.getUUID());
-        d.putUUID(SHARED_OWNER, owner.getUUID());
         d.putString(OWNER_NAME, owner.getGameProfile().getName());
+        writeCrossModOwner(e, owner.getUUID(), owner.getGameProfile().getName());
         apply(e, mountable, offY, offZ, offX, follow, flight, guard);
         if (e instanceof Mob mob) {
             mob.setPersistenceRequired();
@@ -167,10 +175,39 @@ public final class Taming {
         return e != null && e.getPersistentData().getBoolean(SUBTAME);
     }
 
+    /**
+     * Publish ownership where other pet mods can find it, but only when one is actually
+     * installed: no reason to leave tags on an entity for a mod that is not there.
+     */
+    private static void writeCrossModOwner(LivingEntity e, UUID owner, String name) {
+        if (!com.chainbinder.compat.PetVaultBridge.present()) return;
+        CompoundTag d = e.getPersistentData();
+        CompoundTag sub = d.getCompound(CROSS_MOD);
+        sub.putUUID(CROSS_MOD_OWNER, owner);
+        sub.putString("OwnerName", name);
+        d.put(CROSS_MOD, sub);
+    }
+
+    /**
+     * Removes the bare top-level "Owner" that versions up to 1.3 wrote, but only from a mob we
+     * still own, so another mod's own key of that name is never touched. Called as a mob loads in
+     * and on its first ticks, which is early enough to clean a mob that was tamed by an older
+     * build before its own code reads that tag.
+     */
+    public static void stripLegacyOwner(LivingEntity e) {
+        CompoundTag d = e.getPersistentData();
+        if (!d.hasUUID(LEGACY_OWNER)) return;
+        UUID ours = ownerOf(e);
+        if (ours != null && ours.equals(d.getUUID(LEGACY_OWNER))) {
+            d.remove(LEGACY_OWNER);
+        }
+    }
+
     public static void untame(LivingEntity e) {
+        stripLegacyOwner(e);
         CompoundTag d = e.getPersistentData();
         d.remove(OWNER);
-        d.remove(SHARED_OWNER);
+        d.remove(CROSS_MOD);
         d.remove(OWNER_NAME);
         d.remove(MOUNTABLE);
         d.remove(OFF_Y);
