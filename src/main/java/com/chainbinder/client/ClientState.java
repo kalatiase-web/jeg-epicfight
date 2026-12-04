@@ -11,6 +11,8 @@ public final class ClientState {
     private static final Map<Integer, Integer> BOUND = new HashMap<>();
     /** When each mob was first seen chained, so the chains can grow out of the ground. */
     private static final Map<Integer, Integer> SINCE = new HashMap<>();
+    /** What colour each mob's chains came out in: the colour of the staff that bound it. */
+    private static final Map<Integer, Integer> COLOUR = new HashMap<>();
 
     public static int rideVehicleId = -1;
     public static double rideOffY;
@@ -19,14 +21,21 @@ public final class ClientState {
     public static float rideYaw;
     public static boolean lastJump;
 
-    public static void setBound(int entityId, boolean bound) {
+    public static void setBound(int entityId, boolean bound, int colour) {
         if (bound) {
             SINCE.putIfAbsent(entityId, tick());
             BOUND.put(entityId, tick() + 60);
+            COLOUR.put(entityId, colour);
         } else {
             BOUND.remove(entityId);
             SINCE.remove(entityId);
+            COLOUR.remove(entityId);
         }
+    }
+
+    public static int colourOf(int entityId) {
+        Integer c = COLOUR.get(entityId);
+        return c == null ? 0xA7D8FF : c;
     }
 
     /** Ticks since the chains took hold of this mob. */
@@ -41,6 +50,7 @@ public final class ClientState {
         if (tick() > until) {
             BOUND.remove(entityId);
             SINCE.remove(entityId);
+            COLOUR.remove(entityId);
             return false;
         }
         return true;
@@ -49,6 +59,7 @@ public final class ClientState {
     public static void clear() {
         BOUND.clear();
         SINCE.clear();
+        COLOUR.clear();
         rideVehicleId = -1;
         lastJump = false;
     }

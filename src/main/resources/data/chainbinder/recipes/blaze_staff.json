@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "CRC",
+    " S "
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:fire_charge"
+    },
+    "R": {
+      "item": "minecraft:blaze_rod"
+    },
+    "C": {
+      "item": "minecraft:magma_cream"
+    },
+    "S": {
+      "item": "minecraft:netherrack"
+    }
+  },
+  "result": {
+    "item": "chainbinder:blaze_staff",
+    "count": 1
+  }
+}

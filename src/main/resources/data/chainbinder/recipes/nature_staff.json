@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "CRC",
+    " S "
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:emerald"
+    },
+    "R": {
+      "item": "minecraft:stick"
+    },
+    "C": {
+      "item": "minecraft:oak_leaves"
+    },
+    "S": {
+      "item": "minecraft:oak_log"
+    }
+  },
+  "result": {
+    "item": "chainbinder:nature_staff",
+    "count": 1
+  }
+}

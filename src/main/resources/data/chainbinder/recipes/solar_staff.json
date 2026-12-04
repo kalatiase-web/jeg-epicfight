@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "CRC",
+    " S "
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:glowstone"
+    },
+    "R": {
+      "item": "minecraft:blaze_rod"
+    },
+    "C": {
+      "item": "minecraft:gold_ingot"
+    },
+    "S": {
+      "item": "minecraft:gold_block"
+    }
+  },
+  "result": {
+    "item": "chainbinder:solar_staff",
+    "count": 1
+  }
+}

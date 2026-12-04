@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "CRC",
+    " S "
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:prismarine_crystals"
+    },
+    "R": {
+      "item": "minecraft:stick"
+    },
+    "C": {
+      "item": "minecraft:prismarine_shard"
+    },
+    "S": {
+      "item": "minecraft:prismarine"
+    }
+  },
+  "result": {
+    "item": "chainbinder:tide_staff",
+    "count": 1
+  }
+}

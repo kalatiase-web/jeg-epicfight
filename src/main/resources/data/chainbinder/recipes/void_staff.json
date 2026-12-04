@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "CRC",
+    " S "
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:ender_eye"
+    },
+    "R": {
+      "item": "minecraft:blaze_rod"
+    },
+    "C": {
+      "item": "minecraft:obsidian"
+    },
+    "S": {
+      "item": "minecraft:chorus_flower"
+    }
+  },
+  "result": {
+    "item": "chainbinder:void_staff",
+    "count": 1
+  }
+}

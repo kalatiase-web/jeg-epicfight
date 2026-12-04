@@ -87,6 +87,7 @@ public final class ChainRenderer {
         double turns = 1.1D + h * 0.38D;
 
         int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(x, y + h * 0.5D, z));
+        int rgb = ClientState.colourOf(mob.getId());
         int surface = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 (int) Math.floor(x), (int) Math.floor(z));
         double groundY = (y - surface) > 24.0D ? y - 2.5D : Math.min(y, surface);
@@ -112,14 +113,14 @@ public final class ChainRenderer {
             }
 
             for (int i = 0; i < path.size() - 1; i++) {
-                segment(matrix, consumer, path.get(i), path.get(i + 1), light, thickness);
+                segment(matrix, consumer, path.get(i), path.get(i + 1), light, thickness, rgb);
             }
         }
     }
 
     /** One link run, two crossed strips so it reads as solid from every angle. */
     private static void segment(Matrix4f matrix, VertexConsumer consumer, Vec3 from, Vec3 to,
-                                int light, float half) {
+                                int light, float half, int rgb) {
         Vec3 delta = to.subtract(from);
         double length = delta.length();
         if (length < 0.001D) return;
@@ -131,24 +132,27 @@ public final class ChainRenderer {
 
         float vMax = (float) Math.max(0.5D, length / (half * 2.6D));
 
-        quad(matrix, consumer, from.add(a), from.subtract(a), to.subtract(a), to.add(a), vMax, light, b);
-        quad(matrix, consumer, from.add(b), from.subtract(b), to.subtract(b), to.add(b), vMax, light, a);
+        quad(matrix, consumer, from.add(a), from.subtract(a), to.subtract(a), to.add(a), vMax, light, b, rgb);
+        quad(matrix, consumer, from.add(b), from.subtract(b), to.subtract(b), to.add(b), vMax, light, a, rgb);
     }
 
     private static void quad(Matrix4f matrix, VertexConsumer consumer,
                              Vec3 p1, Vec3 p2, Vec3 p3, Vec3 p4,
-                             float vMax, int light, Vec3 normal) {
+                             float vMax, int light, Vec3 normal, int rgb) {
         Vec3 n = normal.normalize();
-        vertex(matrix, consumer, p1, 0.0F, 0.0F, light, n);
-        vertex(matrix, consumer, p2, 1.0F, 0.0F, light, n);
-        vertex(matrix, consumer, p3, 1.0F, vMax, light, n);
-        vertex(matrix, consumer, p4, 0.0F, vMax, light, n);
+        vertex(matrix, consumer, p1, 0.0F, 0.0F, light, n, rgb);
+        vertex(matrix, consumer, p2, 1.0F, 0.0F, light, n, rgb);
+        vertex(matrix, consumer, p3, 1.0F, vMax, light, n, rgb);
+        vertex(matrix, consumer, p4, 0.0F, vMax, light, n, rgb);
     }
 
     private static void vertex(Matrix4f matrix, VertexConsumer consumer, Vec3 pos,
-                               float u, float v, int light, Vec3 normal) {
+                               float u, float v, int light, Vec3 normal, int rgb) {
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
         consumer.vertex(matrix, (float) pos.x, (float) pos.y, (float) pos.z)
-                .color(185, 228, 255, 255)
+                .color(r, g, b, 255)
                 .uv(u, v)
                 .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(light)

@@ -16,8 +16,8 @@ public final class ClientHooks {
         mc.setScreen(new TameScreen(target, packet));
     }
 
-    public static void setBound(int entityId, boolean bound) {
-        ClientState.setBound(entityId, bound);
+    public static void setBound(int entityId, boolean bound, int colour) {
+        ClientState.setBound(entityId, bound, colour);
     }
 
     public static void setRideOffset(int vehicleId, double offY, double offZ, double offX, float seatYaw) {

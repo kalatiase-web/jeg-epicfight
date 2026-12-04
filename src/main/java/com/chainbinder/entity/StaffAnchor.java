@@ -42,31 +42,32 @@ public class StaffAnchor extends Entity {
     /** Length of one pulse in ticks. A new colour is chosen for every pulse. */
     private static final int PULSE_LENGTH = 50;
 
-    private static final Vector3f[] COLOURS = new Vector3f[]{
-            new Vector3f(0.42F, 1.00F, 0.92F), // cyan
-            new Vector3f(0.70F, 0.35F, 1.00F), // violet
-            new Vector3f(1.00F, 0.30F, 0.55F), // rose
-            new Vector3f(1.00F, 0.80F, 0.25F), // amber
-            new Vector3f(0.35F, 1.00F, 0.45F), // green
-            new Vector3f(0.30F, 0.55F, 1.00F)  // blue
-    };
-
     private static final EntityDataAccessor<Integer> DATA_LIFE =
             SynchedEntityData.defineId(StaffAnchor.class, EntityDataSerializers.INT);
 
     private UUID ownerUUID;
     private int life = 1200;
+    private int tierOrdinal = com.chainbinder.item.StaffTier.ARCANE.ordinal();
+    /** Mobs this anchor has already rolled for, so each is tested once and not every pulse. */
+    private final java.util.Set<Integer> attempted = new java.util.HashSet<>();
+    /** Mobs this anchor actually holds, so a failed roll stays failed. */
+    private final java.util.Set<Integer> held = new java.util.HashSet<>();
 
     public StaffAnchor(EntityType<? extends StaffAnchor> type, Level level) {
         super(type, level);
         this.noPhysics = true;
     }
 
-    public StaffAnchor(Level level, Player owner, int life) {
+    public StaffAnchor(Level level, Player owner, int life, com.chainbinder.item.StaffTier tier) {
         this(Registration.STAFF_ANCHOR.get(), level);
         this.ownerUUID = owner.getUUID();
         this.life = life;
+        this.tierOrdinal = tier.ordinal();
         this.entityData.set(DATA_LIFE, life);
+    }
+
+    private com.chainbinder.item.StaffTier tier() {
+        return com.chainbinder.item.StaffTier.byOrdinal(this.tierOrdinal);
     }
 
     @Override
@@ -96,12 +97,12 @@ public class StaffAnchor extends Entity {
             return;
         }
 
-        int radius = Config.RADIUS.get();
+        int radius = Math.min(tier().radius, Config.RADIUS.get());
 
         // Pulse visuals. Drawn from the server so everyone nearby sees the same wave.
         int phase = this.tickCount % PULSE_LENGTH;
         if (phase % 2 == 0) {
-            drawRing(radius, phase / (float) PULSE_LENGTH, COLOURS[(this.tickCount / PULSE_LENGTH) % COLOURS.length]);
+            drawRing(radius, phase / (float) PULSE_LENGTH, pulseColour());
         }
         if (phase == 0) {
             this.level().playSound(null, this.blockPosition(), SoundEvents.BEACON_AMBIENT,
@@ -114,6 +115,16 @@ public class StaffAnchor extends Entity {
         }
     }
 
+    /** The staff's colour, breathing slightly so the wave has some life in it. */
+    private Vector3f pulseColour() {
+        com.chainbinder.item.StaffTier tier = tier();
+        float wobble = 0.82F + 0.18F * (float) Math.sin(this.tickCount * 0.08D);
+        return new Vector3f(
+                Math.min(1.0F, tier.red() * wobble + 0.06F),
+                Math.min(1.0F, tier.green() * wobble + 0.06F),
+                Math.min(1.0F, tier.blue() * wobble + 0.06F));
+    }
+
     private void bindInRange(int radius) {
         Player owner = this.ownerPlayer();
         AABB box = new AABB(this.getX() - radius, this.getY() - radius * 0.6D, this.getZ() - radius,
@@ -123,12 +134,28 @@ public class StaffAnchor extends Entity {
                 e -> e.distanceToSqr(this) <= r2);
 
         Vec3 anchor = this.position();
+        com.chainbinder.item.StaffTier tier = tier();
+
         for (LivingEntity target : targets) {
             if (!Binding.canBind(target, owner)) continue;
+
+            // Each creature is tested once per staff planting. Too strong for this staff and the
+            // chains come apart on it; that one is free for as long as this anchor stands.
+            if (this.attempted.add(target.getId())) {
+                double chance = tier.holdChance(target);
+                if (chance < 1.0D && this.random.nextDouble() > chance) {
+                    snap(target, owner, chance);
+                    continue;
+                }
+            } else if (!Binding.isBound(target) && !holding(target)) {
+                continue;
+            }
+
             boolean wasFree = !Binding.isBound(target);
-            Binding.bind(target, 30 + Config.BIND_GRACE.get(), anchor);
+            Binding.bind(target, 30 + Config.BIND_GRACE.get(), anchor, tier.colour);
+            this.held.add(target.getId());
             com.chainbinder.net.Net.sendToTracking(target,
-                    new com.chainbinder.net.BoundStatePacket(target.getId(), true));
+                    new com.chainbinder.net.BoundStatePacket(target.getId(), true, tier.colour));
             if (wasFree && this.level() instanceof ServerLevel server) {
                 server.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
                         target.getX(), target.getY() + target.getBbHeight() * 0.5D, target.getZ(),
@@ -136,6 +163,26 @@ public class StaffAnchor extends Entity {
                 this.level().playSound(null, target.blockPosition(), SoundEvents.CHAIN_PLACE,
                         SoundSource.HOSTILE, 1.2F, 0.7F);
             }
+        }
+    }
+
+    private boolean holding(LivingEntity target) {
+        return this.held.contains(target.getId());
+    }
+
+    /** The chains reach this one and come apart on it. */
+    private void snap(LivingEntity target, Player owner, double chance) {
+        if (this.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.CRIT,
+                    target.getX(), target.getY() + target.getBbHeight() * 0.6D, target.getZ(),
+                    24, target.getBbWidth() * 0.6D, target.getBbHeight() * 0.4D, target.getBbWidth() * 0.6D, 0.25D);
+        }
+        this.level().playSound(null, target.blockPosition(), SoundEvents.CHAIN_BREAK,
+                SoundSource.HOSTILE, 1.4F, 0.6F);
+        if (owner != null) {
+            owner.displayClientMessage(Component.translatable("chainbinder.msg.snapped",
+                            target.getDisplayName(), (int) Math.round(chance * 100.0D))
+                    .withStyle(ChatFormatting.RED), true);
         }
     }
 
@@ -182,7 +229,7 @@ public class StaffAnchor extends Entity {
                     ? "chainbinder.msg.anchor_pulled" : "chainbinder.msg.anchor_expired")
                     .withStyle(ChatFormatting.GRAY), true);
             if (pulled) {
-                owner.getCooldowns().addCooldown(Registration.BINDING_STAFF.get(), Config.STAFF_COOLDOWN.get());
+                owner.getCooldowns().addCooldown(Registration.staffItem(tier()), Config.STAFF_COOLDOWN.get());
             }
         }
         this.level().playSound(null, this.blockPosition(), SoundEvents.BEACON_DEACTIVATE,
@@ -230,6 +277,7 @@ public class StaffAnchor extends Entity {
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         this.life = tag.getInt("Life");
+        this.tierOrdinal = tag.getInt("Tier");
         if (tag.hasUUID("Owner")) this.ownerUUID = tag.getUUID("Owner");
         this.entityData.set(DATA_LIFE, this.life);
     }
@@ -237,6 +285,7 @@ public class StaffAnchor extends Entity {
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putInt("Life", this.life);
+        tag.putInt("Tier", this.tierOrdinal);
         if (this.ownerUUID != null) tag.putUUID("Owner", this.ownerUUID);
     }
 

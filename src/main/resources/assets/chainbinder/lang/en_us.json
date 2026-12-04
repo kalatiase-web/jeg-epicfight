@@ -1,5 +1,4 @@
 {
-  "item.chainbinder.binding_staff": "Staff of Binding",
   "entity.chainbinder.staff_anchor": "Embedded Staff",
   "key.categories.chainbinder": "Chain Binder",
   "key.chainbinder.ability": "Use Tamed Mob Ability",
@@ -51,5 +50,18 @@
   "chainbinder.screen.facing.forward": "Facing: forward",
   "chainbinder.screen.facing.left": "Facing: left",
   "chainbinder.screen.facing.back": "Facing: backward",
-  "chainbinder.screen.facing.right": "Facing: right"
+  "chainbinder.screen.facing.right": "Facing: right",
+  "item.chainbinder.earth_staff": "Earthbond Staff",
+  "item.chainbinder.nature_staff": "Nature's Embrace",
+  "item.chainbinder.tide_staff": "Tidecaller Staff",
+  "item.chainbinder.frost_staff": "Frostbound Staff",
+  "item.chainbinder.blaze_staff": "Blaze Taming Staff",
+  "item.chainbinder.binding_staff": "Arcane Binding Staff",
+  "item.chainbinder.solar_staff": "Solar Taming Staff",
+  "item.chainbinder.void_staff": "Void Taming Staff",
+  "item.chainbinder.ethereal_staff": "Ethereal Taming Staff",
+  "item.chainbinder.celestial_staff": "Celestial Taming Staff",
+  "chainbinder.tip.tier": "Tier %s  -  binding power %s",
+  "chainbinder.tip.strength": "Stronger creatures may snap these chains.",
+  "chainbinder.msg.snapped": "The chains come apart on %s - only a %s%% hold with this staff."
 }

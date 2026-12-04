@@ -19,6 +19,7 @@ public final class Binding {
     private static final String BOUND_UNTIL = "chainbinder_bound_until";
     private static final String PREV_NO_AI = "chainbinder_prev_noai";
     private static final String PREV_NO_GRAV = "chainbinder_prev_nograv";
+    private static final String CHAIN_RGB = "chainbinder_chain_rgb";
     private static final String ANCHOR_X = "chainbinder_anchor_x";
     private static final String ANCHOR_Y = "chainbinder_anchor_y";
     private static final String ANCHOR_Z = "chainbinder_anchor_z";
@@ -38,7 +39,7 @@ public final class Binding {
         return d.contains(BOUND_UNTIL) && e.level().getGameTime() < d.getLong(BOUND_UNTIL);
     }
 
-    public static void bind(LivingEntity e, int ticks, Vec3 anchor) {
+    public static void bind(LivingEntity e, int ticks, Vec3 anchor, int colour) {
         CompoundTag d = e.getPersistentData();
         long until = e.level().getGameTime() + ticks;
 
@@ -54,6 +55,7 @@ public final class Binding {
             if (Config.HOLD_IN_AIR.get()) e.setNoGravity(true);
         }
         if (d.getLong(BOUND_UNTIL) < until) d.putLong(BOUND_UNTIL, until);
+        d.putInt(CHAIN_RGB, colour);
         if (anchor != null) {
             d.putDouble(ANCHOR_X, anchor.x);
             d.putDouble(ANCHOR_Y, anchor.y);
@@ -72,6 +74,7 @@ public final class Binding {
         d.remove(ANCHOR_X);
         d.remove(ANCHOR_Y);
         d.remove(ANCHOR_Z);
+        d.remove(CHAIN_RGB);
         if (!e.level().isClientSide()) {
             com.chainbinder.net.Net.sendToTracking(e, new com.chainbinder.net.BoundStatePacket(e.getId(), false));
         }
@@ -101,6 +104,11 @@ public final class Binding {
             mob.setAggressive(false);
             if (!mob.isNoAi()) mob.setNoAi(true);
         }
+    }
+
+    public static int chainColour(Entity e) {
+        CompoundTag d = e.getPersistentData();
+        return d.contains(CHAIN_RGB) ? d.getInt(CHAIN_RGB) : 0xA7D8FF;
     }
 
     public static Vec3 anchorOf(Entity e) {

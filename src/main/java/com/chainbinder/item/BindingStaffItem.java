@@ -34,8 +34,11 @@ import java.util.List;
 
 public class BindingStaffItem extends Item {
 
-    public BindingStaffItem() {
-        super(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
+    public final StaffTier tier;
+
+    public BindingStaffItem(StaffTier tier) {
+        super(new Item.Properties().stacksTo(1).rarity(tier.rarity).fireResistant());
+        this.tier = tier;
     }
 
     @Override
@@ -55,14 +58,16 @@ public class BindingStaffItem extends Item {
                 ? new Vec3(from.x, hit.getLocation().y, from.z)
                 : from;
 
-        StaffAnchor anchor = new StaffAnchor(level, player, Config.ANCHOR_DURATION.get());
+        StaffAnchor anchor = new StaffAnchor(level, player,
+                Math.min(this.tier.holdTicks, Config.ANCHOR_DURATION.get()), this.tier);
         anchor.moveTo(pos.x, pos.y, pos.z, player.getYRot(), 0.0F);
         level.addFreshEntity(anchor);
 
         level.playSound(null, BlockPos.containing(pos), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.7F, 0.6F);
         level.playSound(null, BlockPos.containing(pos), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8F, 1.4F);
 
-        player.getCooldowns().addCooldown(this, Config.ANCHOR_DURATION.get() + Config.STAFF_COOLDOWN.get());
+        player.getCooldowns().addCooldown(this,
+                Math.min(this.tier.holdTicks, Config.ANCHOR_DURATION.get()) + this.tier.cooldown);
         player.swing(hand, true);
         player.displayClientMessage(Component.translatable("chainbinder.msg.anchor_placed")
                 .withStyle(ChatFormatting.AQUA), true);
@@ -121,8 +126,12 @@ public class BindingStaffItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tip, TooltipFlag flag) {
+        tip.add(Component.translatable("chainbinder.tip.tier", this.tier.tier, this.tier.power)
+                .withStyle(style -> style.withColor(this.tier.colour)));
         tip.add(Component.translatable("chainbinder.tip.staff1").withStyle(ChatFormatting.GRAY));
-        tip.add(Component.translatable("chainbinder.tip.staff2", Config.RADIUS.get()).withStyle(ChatFormatting.GRAY));
+        tip.add(Component.translatable("chainbinder.tip.staff2",
+                Math.min(this.tier.radius, Config.RADIUS.get())).withStyle(ChatFormatting.GRAY));
+        tip.add(Component.translatable("chainbinder.tip.strength").withStyle(ChatFormatting.DARK_GRAY));
         tip.add(Component.translatable("chainbinder.tip.staff3").withStyle(ChatFormatting.DARK_AQUA));
     }
 }
