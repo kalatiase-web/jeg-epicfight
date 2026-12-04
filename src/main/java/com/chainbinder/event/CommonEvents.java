@@ -6,6 +6,7 @@ import com.chainbinder.bind.Binding;
 import com.chainbinder.net.Net;
 import com.chainbinder.net.OpenTameScreenPacket;
 import com.chainbinder.ride.RideHandler;
+import com.chainbinder.tame.Targets;
 import com.chainbinder.tame.Taming;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -50,15 +51,17 @@ public final class CommonEvents {
 
         if (entity instanceof Mob mob) {
             LivingEntity target = mob.getTarget();
-            if (target instanceof Player p && Taming.isOwnedBy(mob, p)) {
-                mob.setTarget(null);
+            boolean unwanted = Targets.unwanted(mob, target);
+
+            // Stand it down rather than blanking the target: see Targets for why that matters.
+            if (unwanted && !Taming.follows(mob)) {
+                Targets.standDown(mob);
+            } else if (unwanted) {
                 mob.setAggressive(false);
-            } else if (target != null && Taming.sameOwner(mob, target)) {
-                mob.setTarget(null);
             }
 
             if (Taming.follows(mob) && !mob.isVehicle() && !Binding.isBound(mob)
-                    && mob.getTarget() == null && mob.tickCount % 20 == 0) {
+                    && (target == null || unwanted) && mob.tickCount % 20 == 0) {
                 follow(mob);
             }
         }
@@ -97,8 +100,8 @@ public final class CommonEvents {
         // two of your own tames never hurt each other, however the damage was dealt
         if (Config.TAMED_DONT_FIGHT.get() && attacker != null && Taming.sameOwner(attacker, victim)) {
             event.setCanceled(true);
-            if (attacker instanceof Mob am) { am.setTarget(null); am.setLastHurtByMob(null); }
-            if (victim instanceof Mob vm) { vm.setTarget(null); vm.setLastHurtByMob(null); }
+            if (attacker instanceof Mob am) { am.setLastHurtByMob(null); Targets.standDown(am); }
+            if (victim instanceof Mob vm) { vm.setLastHurtByMob(null); Targets.standDown(vm); }
             return;
         }
 
@@ -153,6 +156,7 @@ public final class CommonEvents {
 
         if (newTarget instanceof Player p) {
             if (Taming.isOwnedBy(self, p)) {
+                if (Targets.isFragile(self)) return;   // hands off: it reads its own target raw
                 LivingEntity instead = nearbyThreat(self, p);
                 if (instead != null) event.setNewTarget(instead);
                 return;
@@ -165,6 +169,7 @@ public final class CommonEvents {
         }
 
         if (Taming.sameOwner(self, newTarget)) {
+            if (Targets.isFragile(self)) return;
             // two of yours squaring up: give them something better to do if anything is around
             UUID owner = Taming.ownerOf(self);
             Player player = owner == null ? null : self.level().getPlayerByUUID(owner);

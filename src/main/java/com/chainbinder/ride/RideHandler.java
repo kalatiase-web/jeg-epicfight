@@ -91,7 +91,6 @@ public final class RideHandler {
                 d.putBoolean(Taming.RIDE_PREV_NO_AI, m.isNoAi());
                 m.setNoAi(true);
                 m.getNavigation().stop();
-                m.setTarget(null);
             }
             if (!usesOwnFlight(mob)) mob.setNoGravity(true);
         }
@@ -175,7 +174,6 @@ public final class RideHandler {
             m.setXxa(0.0F);
             m.setZza(0.0F);
             m.setYya(0.0F);
-            if (m.getTarget() == player) m.setTarget(null);
             // it may have a target, but it does not get to walk to it while you are on its back
             if (!m.isNoAi()) m.setNoAi(true);
             if (!m.getNavigation().isDone()) m.getNavigation().stop();

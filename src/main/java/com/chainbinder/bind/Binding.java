@@ -48,7 +48,6 @@ public final class Binding {
             if (e instanceof Mob mob) {
                 d.putBoolean(PREV_NO_AI, mob.isNoAi());
                 mob.setNoAi(true);
-                mob.setTarget(null);
                 mob.setAggressive(false);
                 mob.getNavigation().stop();
             }
@@ -99,7 +98,6 @@ public final class Binding {
             mob.setYya(0.0F);
             mob.setSpeed(0.0F);
             mob.getNavigation().stop();
-            if (mob.getTarget() != null) mob.setTarget(null);
             mob.setAggressive(false);
             if (!mob.isNoAi()) mob.setNoAi(true);
         }

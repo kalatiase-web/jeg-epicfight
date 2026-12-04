@@ -139,8 +139,8 @@ public final class Taming {
         apply(e, mountable, offY, offZ, offX, follow, flight, guard);
         if (e instanceof Mob mob) {
             mob.setPersistenceRequired();
-            mob.setTarget(null);
             mob.setAggressive(false);
+            Targets.standDown(mob);
         }
     }
 
@@ -166,7 +166,6 @@ public final class Taming {
         d.putBoolean(FOLLOW, false);
         d.putBoolean(GUARD, true);
         if (e instanceof Mob mob) {
-            mob.setTarget(null);
             mob.setAggressive(false);
         }
     }

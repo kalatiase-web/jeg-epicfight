@@ -87,10 +87,9 @@ public final class Abilities {
     public static void recall(ServerPlayer player) {
         for (LivingEntity mob : owned(player, 48.0D)) {
             if (mob instanceof Mob m) {
-                m.setTarget(null);
+                // stand it down without blanking the target other mods may read unguarded
                 m.setLastHurtByMob(null);
-                m.setAggressive(false);
-                m.getNavigation().stop();
+                com.chainbinder.tame.Targets.standDown(m);
             }
         }
         player.displayClientMessage(Component.translatable("chainbinder.msg.recall")
