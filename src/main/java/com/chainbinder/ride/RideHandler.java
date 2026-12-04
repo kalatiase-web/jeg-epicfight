@@ -56,6 +56,16 @@ public final class RideHandler {
         return mob instanceof Mob m && m.getNavigation() instanceof WaterBoundPathNavigation;
     }
 
+    /**
+     * A mob that already knows how to fly is flown by its own travel physics: we only feed it a
+     * velocity each tick and let its own flight code do the rest. Taking over gravity and position
+     * for these is what made flight feel broken.
+     */
+    public static boolean usesOwnFlight(LivingEntity mob) {
+        if (Taming.flightMode(mob) == Taming.FLIGHT_NEVER) return false;
+        return autoFlight(mob);
+    }
+
     /** True when vanilla already steers this mob from its rider, so we must not fight it. */
     private static boolean nativeControl(LivingEntity mob, Player player) {
         return mob.getControllingPassenger() == player;
@@ -83,7 +93,7 @@ public final class RideHandler {
                 m.getNavigation().stop();
                 m.setTarget(null);
             }
-            mob.setNoGravity(true);
+            if (!usesOwnFlight(mob)) mob.setNoGravity(true);
         }
 
         // force = true, so mobs that normally refuse passengers still take one
@@ -99,7 +109,7 @@ public final class RideHandler {
 
         mob.level().playSound(null, mob.blockPosition(), SoundEvents.CHAIN_HIT, SoundSource.NEUTRAL, 0.8F, 1.3F);
         com.chainbinder.net.Net.sendToPlayer(player, new com.chainbinder.net.RideOffsetPacket(
-                mob.getId(), Taming.offsetY(mob), Taming.offsetZ(mob)));
+                mob.getId(), Taming.offsetY(mob), Taming.offsetZ(mob), Taming.offsetX(mob)));
         return true;
     }
 
@@ -137,11 +147,17 @@ public final class RideHandler {
                 ? Math.max(0.45D, mob.getAttributeValue(Attributes.JUMP_STRENGTH)) : 0.52D;
     }
 
-    private static double speedOf(LivingEntity mob, boolean fast) {
+    /**
+     * The speed the mob already walks at, untouched. A mob's movement-speed attribute settles to
+     * roughly attribute * 1.25 blocks per tick under vanilla ground friction, so using that keeps a
+     * ridden mob at exactly the pace it had before it was tamed.
+     */
+    private static double speedOf(LivingEntity mob, boolean flying) {
         double base = mob.getAttribute(Attributes.MOVEMENT_SPEED) != null
                 ? mob.getAttributeValue(Attributes.MOVEMENT_SPEED) : 0.25D;
-        double speed = base * 2.2D * (fast ? Config.FLY_SPEED.get() : Config.RIDE_SPEED.get());
-        return Math.max(0.12D, Math.min(1.4D, speed));
+        double speed = base * 1.25D * (flying ? Config.FLY_SPEED.get() : Config.RIDE_SPEED.get());
+        if (flying) speed = Math.max(0.14D, speed);
+        return Math.max(0.03D, Math.min(1.4D, speed));
     }
 
     private static void steer(Player player, LivingEntity mob) {
@@ -162,8 +178,13 @@ public final class RideHandler {
             if (m.getTarget() == player) m.setTarget(null);
         }
 
-        boolean flight = canFly(mob) || (isSwimmer(mob) && mob.isInWater());
-        double speed = speedOf(mob, flight);
+        boolean ownFlight = usesOwnFlight(mob);
+        boolean swimming = isSwimmer(mob) && mob.isInWater();
+        boolean nativePhysics = ownFlight || swimming;
+        boolean forcedFlight = !ownFlight && Taming.flightMode(mob) == Taming.FLIGHT_ALWAYS;
+        boolean vertical = nativePhysics || forcedFlight;
+
+        double speed = speedOf(mob, vertical);
 
         Vec3 look = Vec3.directionFromRotation(0.0F, player.getYRot());
         Vec3 side = new Vec3(-look.z, 0.0D, look.x);
@@ -171,15 +192,29 @@ public final class RideHandler {
         boolean moving = flat.lengthSqr() > 1.0E-4D;
         flat = moving ? flat.normalize().scale(speed) : Vec3.ZERO;
 
-        CompoundTag d = mob.getPersistentData();
-        double vy = d.getDouble(Taming.VERT_VEL);
-
-        if (flight) {
-            double climb = 0.0D;
-            if (forward != 0.0F) {
-                climb = -Math.sin(Math.toRadians(player.getXRot())) * speed * forward;
-            }
+        double climb = 0.0D;
+        if (vertical) {
+            if (forward != 0.0F) climb = -Math.sin(Math.toRadians(player.getXRot())) * speed * forward;
             if (jumpHeld(player)) climb = speed;
+        }
+
+        CompoundTag d = mob.getPersistentData();
+
+        if (nativePhysics) {
+            // hand the velocity to the mob and let its own flight or swim physics carry it
+            mob.setNoGravity(d.getBoolean(Taming.RIDE_PREV_NO_GRAV) || mob.isNoGravity());
+            mob.setDeltaMovement(flat.x, climb, flat.z);
+            mob.hasImpulse = true;
+            mob.fallDistance = 0.0F;
+            if (ownFlight) mob.setOnGround(false);
+            d.putDouble(Taming.VERT_VEL, 0.0D);
+            return;
+        }
+
+        // our own physics: used for walkers, and for a ground mob you have forced into flight
+        mob.setNoGravity(true);
+        double vy = d.getDouble(Taming.VERT_VEL);
+        if (forcedFlight) {
             vy = climb;
             mob.fallDistance = 0.0F;
         } else {
@@ -191,16 +226,15 @@ public final class RideHandler {
             }
         }
 
-        // we do the moving ourselves, so no mob's own travel() can swallow it
         mob.move(MoverType.SELF, new Vec3(flat.x, vy, flat.z));
 
         if (mob.onGround() && vy < 0.0D) vy = 0.0D;
         if (mob.verticalCollision && vy > 0.0D) vy = 0.0D;
-        d.putDouble(Taming.VERT_VEL, flight ? 0.0D : vy);
+        d.putDouble(Taming.VERT_VEL, forcedFlight ? 0.0D : vy);
 
         mob.setDeltaMovement(Vec3.ZERO);
         mob.hasImpulse = true;
-        if (flight) mob.setOnGround(false);
+        if (forcedFlight) mob.setOnGround(false);
     }
 
     /**
@@ -210,12 +244,12 @@ public final class RideHandler {
      * speed, both of which the client has too, so the camera and the server agree.
      */
     public static void place(Player player, LivingEntity mob, float partialTick) {
-        Vec3 seat = seatPos(mob, Taming.offsetY(mob), Taming.offsetZ(mob), partialTick);
+        Vec3 seat = seatPos(mob, Taming.offsetY(mob), Taming.offsetZ(mob), Taming.offsetX(mob), partialTick);
         player.setPos(seat.x, seat.y, seat.z);
     }
 
     /** Shared by the server and the client so the camera and the real position agree. */
-    public static Vec3 seatPos(LivingEntity mob, double offY, double offZ, float partialTick) {
+    public static Vec3 seatPos(LivingEntity mob, double offY, double offZ, double offX, float partialTick) {
         Vec3 forward = Vec3.directionFromRotation(0.0F, mob.getYRot());
         Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
 
@@ -234,9 +268,9 @@ public final class RideHandler {
         }
 
         return new Vec3(
-                mob.getX() + forward.x * offZ + side.x * sway,
+                mob.getX() + forward.x * offZ + side.x * (offX + sway),
                 mob.getY() + offY + bob + 0.06D,
-                mob.getZ() + forward.z * offZ + side.z * sway);
+                mob.getZ() + forward.z * offZ + side.z * (offX + sway));
     }
 
     private RideHandler() {}

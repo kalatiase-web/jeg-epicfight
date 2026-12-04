@@ -13,6 +13,7 @@ public final class ClientState {
     public static int rideVehicleId = -1;
     public static double rideOffY;
     public static double rideOffZ;
+    public static double rideOffX;
     public static boolean lastJump;
 
     public static void setBound(int entityId, boolean bound) {

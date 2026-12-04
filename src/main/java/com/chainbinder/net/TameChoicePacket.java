@@ -4,6 +4,7 @@ import com.chainbinder.Config;
 import com.chainbinder.bind.Binding;
 import com.chainbinder.compat.PetVaultBridge;
 import com.chainbinder.ride.RideHandler;
+import com.chainbinder.tame.Tameability;
 import com.chainbinder.tame.Taming;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.FriendlyByteBuf;
@@ -27,9 +28,10 @@ public class TameChoicePacket {
     public final boolean release;
     public final int flight;
     public final boolean guard;
+    public final double offX;
 
     public TameChoicePacket(int entityId, boolean mountable, double offY, double offZ,
-                            boolean follow, boolean release, int flight, boolean guard) {
+                            boolean follow, boolean release, int flight, boolean guard, double offX) {
         this.entityId = entityId;
         this.mountable = mountable;
         this.offY = offY;
@@ -38,6 +40,7 @@ public class TameChoicePacket {
         this.release = release;
         this.flight = flight;
         this.guard = guard;
+        this.offX = offX;
     }
 
     public TameChoicePacket(FriendlyByteBuf buf) {
@@ -49,6 +52,7 @@ public class TameChoicePacket {
         this.release = buf.readBoolean();
         this.flight = buf.readVarInt();
         this.guard = buf.readBoolean();
+        this.offX = buf.readDouble();
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -60,6 +64,7 @@ public class TameChoicePacket {
         buf.writeBoolean(this.release);
         buf.writeVarInt(this.flight);
         buf.writeBoolean(this.guard);
+        buf.writeDouble(this.offX);
     }
 
     public boolean handle(Supplier<NetworkEvent.Context> ctx) {
@@ -74,6 +79,7 @@ public class TameChoicePacket {
             double y = Math.max(0.0D, Math.min(target.getBbHeight() + 2.0D, this.offY));
             double z = Math.max(-4.0D, Math.min(4.0D, this.offZ));
             int flight = Math.max(0, Math.min(2, this.flight));
+            double sideways = Math.max(-3.0D, Math.min(3.0D, this.offX));
 
             if (this.release) {
                 if (!Taming.isOwnedBy(target, player)) return;
@@ -88,11 +94,17 @@ public class TameChoicePacket {
 
             if (Taming.isTamed(target)) {
                 if (!Taming.isOwnedBy(target, player)) return;
-                Taming.apply(target, this.mountable, y, z, this.follow, flight, this.guard);
+                Taming.apply(target, this.mountable, y, z, sideways, this.follow, flight, this.guard);
                 if (target.getPassengers().contains(player)) {
                     RideHandler.place(player, target, 1.0F);
-                    Net.sendToPlayer(player, new RideOffsetPacket(target.getId(), y, z));
+                    Net.sendToPlayer(player, new RideOffsetPacket(target.getId(), y, z, sideways));
                 }
+                return;
+            }
+
+            if (Tameability.hasOwnTamingSystem(target)) {
+                player.displayClientMessage(Component.translatable("chainbinder.msg.already_tameable",
+                        target.getDisplayName()).withStyle(ChatFormatting.RED), false);
                 return;
             }
 
@@ -114,7 +126,7 @@ public class TameChoicePacket {
                 }
             }
 
-            Taming.tame(target, player, this.mountable, y, z, this.follow, flight, this.guard);
+            Taming.tame(target, player, this.mountable, y, z, sideways, this.follow, flight, this.guard);
             Binding.release(target);
             PetVaultBridge.onTamed(player, target);
             target.level().playSound(null, target.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,

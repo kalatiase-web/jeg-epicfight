@@ -22,10 +22,11 @@ public class OpenTameScreenPacket {
     public final int flight;
     public final boolean guard;
     public final boolean autoFlies;
+    public final double offX;
 
     public OpenTameScreenPacket(int entityId, boolean settingsMode, boolean mountable,
                                 double offY, double offZ, boolean follow, double autoY, double autoZ,
-                                int flight, boolean guard, boolean autoFlies) {
+                                int flight, boolean guard, boolean autoFlies, double offX) {
         this.entityId = entityId;
         this.settingsMode = settingsMode;
         this.mountable = mountable;
@@ -37,20 +38,22 @@ public class OpenTameScreenPacket {
         this.flight = flight;
         this.guard = guard;
         this.autoFlies = autoFlies;
+        this.offX = offX;
     }
 
     public static OpenTameScreenPacket firstTime(LivingEntity target) {
         return new OpenTameScreenPacket(target.getId(), false, true,
                 Taming.autoOffsetY(target), Taming.autoOffsetZ(target), true,
                 Taming.autoOffsetY(target), Taming.autoOffsetZ(target),
-                Taming.FLIGHT_AUTO, true, RideHandler.autoFlight(target));
+                Taming.FLIGHT_AUTO, true, RideHandler.autoFlight(target), 0.0D);
     }
 
     public static OpenTameScreenPacket settings(LivingEntity target) {
         return new OpenTameScreenPacket(target.getId(), true, Taming.isMountable(target),
                 Taming.offsetY(target), Taming.offsetZ(target), Taming.follows(target),
                 Taming.autoOffsetY(target), Taming.autoOffsetZ(target),
-                Taming.flightMode(target), Taming.guards(target), RideHandler.autoFlight(target));
+                Taming.flightMode(target), Taming.guards(target), RideHandler.autoFlight(target),
+                Taming.offsetX(target));
     }
 
     public OpenTameScreenPacket(FriendlyByteBuf buf) {
@@ -65,6 +68,7 @@ public class OpenTameScreenPacket {
         this.flight = buf.readVarInt();
         this.guard = buf.readBoolean();
         this.autoFlies = buf.readBoolean();
+        this.offX = buf.readDouble();
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -79,6 +83,7 @@ public class OpenTameScreenPacket {
         buf.writeVarInt(this.flight);
         buf.writeBoolean(this.guard);
         buf.writeBoolean(this.autoFlies);
+        buf.writeDouble(this.offX);
     }
 
     public boolean handle(Supplier<NetworkEvent.Context> ctx) {

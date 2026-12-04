@@ -40,7 +40,7 @@ public final class ClientForgeEvents {
                 mob.yRotO = mob.getYRot();
                 mob.setYHeadRot(mc.player.getYRot());
                 mob.yBodyRot = mc.player.getYRot();
-                Vec3 seat = RideHandler.seatPos(mob, ClientState.rideOffY, ClientState.rideOffZ, 1.0F);
+                Vec3 seat = RideHandler.seatPos(mob, ClientState.rideOffY, ClientState.rideOffZ, ClientState.rideOffX, 1.0F);
                 mc.player.setPos(seat.x, seat.y, seat.z);
             }
 

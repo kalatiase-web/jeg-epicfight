@@ -107,6 +107,16 @@ public final class Abilities {
      */
     public static boolean fire(LivingEntity mob, LivingEntity target, Vec3 aim) {
         Level level = mob.level();
+        if (target != null && !mob.isVehicle() && mob instanceof Mob aimer) {
+            // face it, or its own ranged attack leaves at whatever angle it happened to be at
+            Vec3 toTarget = target.position().subtract(mob.position());
+            float yaw = (float) (Math.atan2(toTarget.z, toTarget.x) * (180.0D / Math.PI)) - 90.0F;
+            aimer.setYRot(yaw);
+            aimer.yBodyRot = yaw;
+            aimer.setYHeadRot(yaw);
+            aimer.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
+                    target.getEyePosition());
+        }
         Vec3 eye = mob.getEyePosition();
         Vec3 dir = aim.subtract(eye);
         if (dir.lengthSqr() < 1.0E-4D) return false;

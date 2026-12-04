@@ -20,10 +20,11 @@ public final class ClientHooks {
         ClientState.setBound(entityId, bound);
     }
 
-    public static void setRideOffset(int vehicleId, double offY, double offZ) {
+    public static void setRideOffset(int vehicleId, double offY, double offZ, double offX) {
         ClientState.rideVehicleId = vehicleId;
         ClientState.rideOffY = offY;
         ClientState.rideOffZ = offZ;
+        ClientState.rideOffX = offX;
     }
 
     private ClientHooks() {}

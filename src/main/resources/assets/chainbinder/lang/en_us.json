@@ -30,7 +30,6 @@
   "chainbinder.msg.recall": "Your bound creatures stand down.",
   "chainbinder.msg.cap": "You cannot bind more than %s creatures.",
   "chainbinder.msg.anchor_expired": "The staff's pulse fades.",
-  "chainbinder.screen.flip": "Flip view",
   "chainbinder.screen.auto": "Auto seat",
   "chainbinder.screen.guard.on": "Guards you: YES",
   "chainbinder.screen.guard.off": "Guards you: NO",
@@ -38,7 +37,9 @@
   "chainbinder.screen.flight.auto_no": "Flight: auto (ground)",
   "chainbinder.screen.flight.always": "Flight: always on",
   "chainbinder.screen.flight.never": "Flight: never",
-  "chainbinder.screen.pick_hint": "Click or drag the model to set the seat - arrow keys to nudge, shift for fine",
+  "chainbinder.screen.pick_hint": "Click or drag the model to seat - right-drag spins, scroll zooms, arrows nudge",
   "chainbinder.msg.no_pet": "No bound creature nearby.",
-  "chainbinder.msg.no_target": "Nothing to set it on."
+  "chainbinder.msg.no_target": "Nothing to set it on.",
+  "chainbinder.screen.view": "Reset view",
+  "chainbinder.msg.already_tameable": "%s already has a taming system of its own - bind rejected."
 }

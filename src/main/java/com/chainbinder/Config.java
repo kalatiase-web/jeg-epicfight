@@ -24,6 +24,8 @@ public final class Config {
     public static final ForgeConfigSpec.DoubleValue DEFEND_RANGE;
     public static final ForgeConfigSpec.BooleanValue AUTO_ABILITY;
     public static final ForgeConfigSpec.BooleanValue RIDE_BOB;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_ALREADY_TAMEABLE;
+    public static final ForgeConfigSpec.IntValue ABILITY_COOLDOWN;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -54,6 +56,9 @@ public final class Config {
                 .defineInRange("followTeleportRange", 40, 8, 256);
         TAMED_DONT_FIGHT = b.comment("Your tamed mobs can never damage each other.")
                 .define("tamedCannotFightEachOther", true);
+        ALLOW_ALREADY_TAMEABLE = b.comment("Allow binding mobs that already have a taming system of their own.",
+                        "Off by default: two ownership systems on one mob is what makes these mods misbehave.")
+                .define("allowAlreadyTameableMobs", false);
         b.pop();
 
         b.push("combat");
@@ -63,17 +68,19 @@ public final class Config {
                 .define("retaliate", true);
         DEFEND_RANGE = b.comment("How far from you a tame will answer a threat.")
                 .defineInRange("defendRange", 32.0D, 4.0D, 128.0D);
-        AUTO_ABILITY = b.comment("A mob you are riding keeps using its attacks on its target by itself.")
-                .define("autoAbilityWhileRidden", true);
+        AUTO_ABILITY = b.comment("Tamed mobs keep firing their own attacks at their target, ridden or not.")
+                .define("autoAbility", true);
+        ABILITY_COOLDOWN = b.comment("Ticks between those automatic attacks.")
+                .defineInRange("abilityCooldownTicks", 30, 5, 600);
         b.pop();
 
         b.push("riding");
         RIDE_BOB = b.comment("The rider bobs and sways with the mob's stride instead of sitting rigid.")
                 .define("rideBodyMotion", true);
-        RIDE_SPEED = b.comment("Multiplier on a ridden mob's own movement speed.")
+        RIDE_SPEED = b.comment("Multiplier on a ridden mob's own natural walking speed. 1.0 keeps it exactly as it was.")
                 .defineInRange("groundSpeedMultiplier", 1.0D, 0.1D, 10.0D);
-        FLY_SPEED = b.comment("Multiplier on a ridden flying mob's speed.")
-                .defineInRange("flySpeedMultiplier", 1.3D, 0.1D, 10.0D);
+        FLY_SPEED = b.comment("Multiplier on a ridden flying mob's natural speed. 1.0 keeps it exactly as it was.")
+                .defineInRange("flySpeedMultiplier", 1.0D, 0.1D, 10.0D);
         b.pop();
 
         b.push("client");

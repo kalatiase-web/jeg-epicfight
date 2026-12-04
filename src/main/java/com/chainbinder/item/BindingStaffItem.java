@@ -6,6 +6,7 @@ import com.chainbinder.bind.Binding;
 import com.chainbinder.entity.StaffAnchor;
 import com.chainbinder.net.Net;
 import com.chainbinder.net.OpenTameScreenPacket;
+import com.chainbinder.tame.Tameability;
 import com.chainbinder.tame.Taming;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -87,6 +88,15 @@ public class BindingStaffItem extends Item {
             }
             Net.sendToPlayer(sp, OpenTameScreenPacket.settings(target));
             return InteractionResult.SUCCESS;
+        }
+
+        if (Tameability.hasOwnTamingSystem(target)) {
+            player.displayClientMessage(Component.translatable("chainbinder.msg.already_tameable",
+                    target.getDisplayName()).withStyle(ChatFormatting.RED), false);
+            player.level().playSound(null, target.blockPosition(),
+                    net.minecraft.sounds.SoundEvents.VILLAGER_NO, net.minecraft.sounds.SoundSource.PLAYERS,
+                    0.8F, 1.0F);
+            return InteractionResult.FAIL;
         }
 
         if (!Binding.isBound(target)) {

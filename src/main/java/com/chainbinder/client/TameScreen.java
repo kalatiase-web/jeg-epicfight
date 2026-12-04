@@ -46,7 +46,11 @@ public class TameScreen extends Screen {
     private int flight;
     private double offY;
     private double offZ;
-    private boolean flipped;
+    private double offX;
+    /** 90 is a side view, 180 is the front. Free-spin with a right-drag. */
+    private float viewYaw = 90.0F;
+    private float zoom = 1.0F;
+    private float baseScale = 16.0F;
 
     private Button mountButton;
     private Button flightButton;
@@ -69,6 +73,7 @@ public class TameScreen extends Screen {
         this.flight = packet.flight;
         this.offY = packet.offY;
         this.offZ = packet.offZ;
+        this.offX = packet.offX;
         this.autoY = packet.autoY;
         this.autoZ = packet.autoZ;
         this.autoFlies = packet.autoFlies;
@@ -91,7 +96,8 @@ public class TameScreen extends Screen {
         float w = Math.max(0.5F, this.target.getBbWidth());
         float byHeight = (this.viewY1 - this.viewY0 - 26) / h;
         float byWidth = (this.viewX1 - this.viewX0 - 24) / Math.max(w, h * 0.35F);
-        this.scale = Math.max(4.0F, Math.min(byHeight, byWidth));
+        this.baseScale = Math.max(4.0F, Math.min(byHeight, byWidth));
+        this.scale = this.baseScale * this.zoom;
         this.originX = (this.viewX0 + this.viewX1) / 2;
         this.originY = this.viewY1 - 14;
 
@@ -119,12 +125,16 @@ public class TameScreen extends Screen {
             this.guardButton.setMessage(guardLabel());
         }).bounds(bx, by + 66, bw, 20).build());
 
-        this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.flip"),
-                b -> this.flipped = !this.flipped).bounds(bx, by + 88, bw, 20).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.view"), b -> {
+            this.viewYaw = 90.0F;
+            this.zoom = 1.0F;
+            this.scale = this.baseScale;
+        }).bounds(bx, by + 88, bw, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.translatable("chainbinder.screen.auto"), b -> {
             this.offY = this.autoY;
             this.offZ = this.autoZ;
+            this.offX = 0.0D;
         }).bounds(bx, by + 110, bw, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.translatable(this.settingsMode
@@ -147,7 +157,7 @@ public class TameScreen extends Screen {
 
     private void send(boolean release) {
         Net.sendToServer(new TameChoicePacket(this.target.getId(), this.mountable,
-                this.offY, this.offZ, this.follow, release, this.flight, this.guard));
+                this.offY, this.offZ, this.follow, release, this.flight, this.guard, this.offX));
     }
 
     private Component mountLabel() {
@@ -184,15 +194,46 @@ public class TameScreen extends Screen {
         return mx >= this.viewX0 && mx <= this.viewX1 && my >= this.viewY0 && my <= this.viewY1;
     }
 
+    private double phi() {
+        return Math.toRadians(this.viewYaw - 90.0F);
+    }
+
+    /** Seat point to screen: how far across the viewport it sits at this rotation. */
+    private double acrossScreen() {
+        return this.offZ * Math.cos(phi()) - this.offX * Math.sin(phi());
+    }
+
+    /** Seat point into the screen: untouched when you click, so you can refine from any angle. */
+    private double intoScreen() {
+        return this.offZ * Math.sin(phi()) + this.offX * Math.cos(phi());
+    }
+
     private void pick(double mx, double my) {
-        double axis = this.flipped ? -1.0D : 1.0D;
-        double z = ((mx - this.originX) / this.scale) * axis;
-        double y = (this.originY - my) / this.scale;
-        double limit = Math.max(1.5D, this.target.getBbWidth() * 1.4D);
+        double cos = Math.cos(phi());
+        double sin = Math.sin(phi());
+        double across = (mx - this.originX) / this.scale;
+        double depth = intoScreen();
+
+        double limit = Math.max(1.5D, this.target.getBbWidth() * 1.6D);
+        double z = across * cos + depth * sin;
+        double x = -across * sin + depth * cos;
+
         this.offZ = Math.max(-limit, Math.min(limit, z));
-        this.offY = Math.max(0.0D, Math.min(this.target.getBbHeight() + 1.0D, y));
+        this.offX = Math.max(-limit, Math.min(limit, x));
+        this.offY = Math.max(0.0D, Math.min(this.target.getBbHeight() + 1.0D,
+                (this.originY - my) / this.scale));
         this.mountable = true;
         this.mountButton.setMessage(mountLabel());
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double delta) {
+        if (inView(mx, my)) {
+            this.zoom = (float) Math.max(0.25D, Math.min(8.0D, this.zoom * Math.pow(1.15D, delta)));
+            this.scale = this.baseScale * this.zoom;
+            return true;
+        }
+        return super.mouseScrolled(mx, my, delta);
     }
 
     @Override
@@ -206,8 +247,13 @@ public class TameScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (inView(mx, my) && button == 0) {
+        if (button == 0 && inView(mx, my)) {
             pick(mx, my);
+            return true;
+        }
+        if (button == 1) {
+            // right-drag spins the model so you can reach any side of it
+            this.viewYaw = (this.viewYaw + (float) dx * 1.6F) % 360.0F;
             return true;
         }
         return super.mouseDragged(mx, my, button, dx, dy);
@@ -219,11 +265,23 @@ public class TameScreen extends Screen {
         switch (key) {
             case GLFW.GLFW_KEY_UP -> { this.offY = Math.min(this.target.getBbHeight() + 1.0D, this.offY + step); return true; }
             case GLFW.GLFW_KEY_DOWN -> { this.offY = Math.max(0.0D, this.offY - step); return true; }
-            case GLFW.GLFW_KEY_RIGHT -> { this.offZ += step; return true; }
-            case GLFW.GLFW_KEY_LEFT -> { this.offZ -= step; return true; }
+            case GLFW.GLFW_KEY_RIGHT -> { nudgeAcross(step); return true; }
+            case GLFW.GLFW_KEY_LEFT -> { nudgeAcross(-step); return true; }
+            case GLFW.GLFW_KEY_Q -> { this.viewYaw = (this.viewYaw - 15.0F) % 360.0F; return true; }
+            case GLFW.GLFW_KEY_E -> { this.viewYaw = (this.viewYaw + 15.0F) % 360.0F; return true; }
             default -> { }
         }
         return super.keyPressed(key, scan, mods);
+    }
+
+    /** Nudges the seat along whichever axis is currently left-to-right on screen. */
+    private void nudgeAcross(double step) {
+        double cos = Math.cos(phi());
+        double sin = Math.sin(phi());
+        double across = acrossScreen() + step;
+        double depth = intoScreen();
+        this.offZ = across * cos + depth * sin;
+        this.offX = -across * sin + depth * cos;
     }
 
     /* ------------------------------------------------------------------ drawing */
@@ -261,7 +319,8 @@ public class TameScreen extends Screen {
 
         super.render(gui, mouseX, mouseY, partialTick);
 
-        String nums = String.format("height %.2f   forward %.2f", this.offY, this.offZ);
+        String nums = String.format("height %.2f   forward %.2f   side %.2f   zoom %.1fx",
+                this.offY, this.offZ, this.offX, this.zoom);
         gui.drawCenteredString(this.font, Component.literal(nums).withStyle(ChatFormatting.GRAY),
                 (this.viewX0 + this.viewX1) / 2, this.viewY1 + 6, 0xFF8FA3AC);
         gui.drawCenteredString(this.font, Component.translatable("chainbinder.screen.pick_hint")
@@ -271,7 +330,7 @@ public class TameScreen extends Screen {
     private void drawModel(GuiGraphics gui, float partialTick) {
         try {
             float bodyYaw = Mth.rotLerp(partialTick, this.target.yBodyRotO, this.target.yBodyRot);
-            float side = this.flipped ? 270.0F : 90.0F;
+            float side = this.viewYaw;
 
             PoseStack pose = gui.pose();
             pose.pushPose();
@@ -298,8 +357,7 @@ public class TameScreen extends Screen {
     }
 
     private void drawSeatMarker(GuiGraphics gui) {
-        double axis = this.flipped ? -1.0D : 1.0D;
-        int sx = (int) Math.round(this.originX + this.offZ * axis * this.scale);
+        int sx = (int) Math.round(this.originX + acrossScreen() * this.scale);
         int sy = (int) Math.round(this.originY - this.offY * this.scale);
 
         // ghost of the rider, so you can see what you are actually choosing

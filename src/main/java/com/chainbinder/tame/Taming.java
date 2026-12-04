@@ -18,6 +18,7 @@ public final class Taming {
     private static final String MOUNTABLE = "chainbinder_mountable";
     private static final String OFF_Y = "chainbinder_mount_y";
     private static final String OFF_Z = "chainbinder_mount_z";
+    private static final String OFF_X = "chainbinder_mount_x";
     private static final String FOLLOW = "chainbinder_follow";
     private static final String FLIGHT = "chainbinder_flight";
     private static final String GUARD = "chainbinder_guard";
@@ -34,6 +35,7 @@ public final class Taming {
     public static final String RIDING_FLAG = "chainbinder_being_ridden";
     public static final String VERT_VEL = "chainbinder_vy";
     public static final String ABILITY_UNTIL = "chainbinder_ability_until";
+    public static final String ABILITY_CD = "chainbinder_ability_cd";
 
     /** Flight modes. */
     public static final int FLIGHT_AUTO = 0;
@@ -92,6 +94,11 @@ public final class Taming {
         return d.contains(OFF_Z) ? d.getDouble(OFF_Z) : autoOffsetZ(e);
     }
 
+    /** Sideways seat offset, positive to the mob's left. */
+    public static double offsetX(LivingEntity e) {
+        return e.getPersistentData().getDouble(OFF_X);
+    }
+
     /**
      * First guess at where the back is, from the mob's own collision shape: wide low bodies are
      * quadrupeds and you sit high on them, tall narrow ones are bipeds and you sit at the
@@ -115,12 +122,12 @@ public final class Taming {
     }
 
     public static void tame(LivingEntity e, Player owner, boolean mountable, double offY, double offZ,
-                           boolean follow, int flight, boolean guard) {
+                           double offX, boolean follow, int flight, boolean guard) {
         CompoundTag d = e.getPersistentData();
         d.putUUID(OWNER, owner.getUUID());
         d.putUUID(SHARED_OWNER, owner.getUUID());
         d.putString(OWNER_NAME, owner.getGameProfile().getName());
-        apply(e, mountable, offY, offZ, follow, flight, guard);
+        apply(e, mountable, offY, offZ, offX, follow, flight, guard);
         if (e instanceof Mob mob) {
             mob.setPersistenceRequired();
             mob.setTarget(null);
@@ -128,12 +135,13 @@ public final class Taming {
         }
     }
 
-    public static void apply(LivingEntity e, boolean mountable, double offY, double offZ,
+    public static void apply(LivingEntity e, boolean mountable, double offY, double offZ, double offX,
                              boolean follow, int flight, boolean guard) {
         CompoundTag d = e.getPersistentData();
         d.putBoolean(MOUNTABLE, mountable);
         d.putDouble(OFF_Y, offY);
         d.putDouble(OFF_Z, offZ);
+        d.putDouble(OFF_X, offX);
         d.putBoolean(FOLLOW, follow);
         d.putInt(FLIGHT, flight);
         d.putBoolean(GUARD, guard);
@@ -147,6 +155,7 @@ public final class Taming {
         d.remove(MOUNTABLE);
         d.remove(OFF_Y);
         d.remove(OFF_Z);
+        d.remove(OFF_X);
         d.remove(FOLLOW);
         d.remove(FLIGHT);
         d.remove(GUARD);
