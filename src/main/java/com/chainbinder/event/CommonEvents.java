@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -131,34 +132,70 @@ public final class CommonEvents {
         }
     }
 
+    /**
+     * Keeping a tame off its owner, without ever cancelling the event.
+     *
+     * This used to cancel the target change outright, and that is what crashed Terramity's Super
+     * Sniffer. Mob.setTarget fires this event synchronously, and plenty of mods - MCreator ones
+     * especially - are generated as "set my target, then use getTarget()" in the same breath, with
+     * no null check in between. Cancel the set and the very next line dereferences null.
+     *
+     * So: never cancel. Point the mob at a real threat instead where there is one, and otherwise
+     * let the set stand - it is cleared at the start of the next tick, before any AI reads it, and
+     * a tame can never damage its owner regardless.
+     */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity newTarget = event.getNewTarget();
         if (newTarget == null) return;
         LivingEntity self = event.getEntity();
+        if (self.level().isClientSide()) return;
 
         if (newTarget instanceof Player p) {
             if (Taming.isOwnedBy(self, p)) {
-                event.setCanceled(true);
+                LivingEntity instead = nearbyThreat(self, p);
+                if (instead != null) event.setNewTarget(instead);
                 return;
             }
             // it has not touched you yet, but it has decided to: that is enough
-            if (!self.level().isClientSide() && Config.DEFEND_OWNER.get()) {
+            if (Config.DEFEND_OWNER.get()) {
                 Combat.dispatch(p, self);
             }
-        }
-        if (Taming.sameOwner(self, newTarget)) {
-            event.setCanceled(true);
             return;
         }
+
+        if (Taming.sameOwner(self, newTarget)) {
+            // two of yours squaring up: give them something better to do if anything is around
+            UUID owner = Taming.ownerOf(self);
+            Player player = owner == null ? null : self.level().getPlayerByUUID(owner);
+            LivingEntity instead = player == null ? null : nearbyThreat(self, player);
+            if (instead != null) event.setNewTarget(instead);
+            return;
+        }
+
         // it has gone for one of your tames: that tame answers it, once you are clear
-        if (!self.level().isClientSide() && Config.DEFEND_OWNER.get()
-                && Taming.isTamed(newTarget) && !Taming.isTamed(self)) {
+        if (Config.DEFEND_OWNER.get() && Taming.isTamed(newTarget) && !Taming.isTamed(self)) {
             Combat.dispatchPetThreat(newTarget, self);
         }
-        if (Binding.isBound(self)) {
-            event.setCanceled(true);
+    }
+
+    /** Something this tame could legitimately be pointed at instead of its owner or a sibling. */
+    private static LivingEntity nearbyThreat(LivingEntity pet, Player owner) {
+        AABB box = pet.getBoundingBox().inflate(24.0D);
+        LivingEntity best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (LivingEntity candidate : pet.level().getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != pet && e != owner && e.isAlive() && !(e instanceof Player)
+                        && !Taming.isOwnedBy(e, owner)
+                        && (e instanceof net.minecraft.world.entity.monster.Enemy
+                        || (e instanceof Mob m && m.getTarget() == owner)))) {
+            double d = candidate.distanceToSqr(pet);
+            if (d < bestDist) {
+                bestDist = d;
+                best = candidate;
+            }
         }
+        return best;
     }
 
     /* ------------------------------------------------------------------ mounting and settings */
