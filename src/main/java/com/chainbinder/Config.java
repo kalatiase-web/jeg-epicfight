@@ -27,6 +27,7 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue ALLOW_ALREADY_TAMEABLE;
     public static final ForgeConfigSpec.IntValue ABILITY_COOLDOWN;
     public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> TAME_EXEMPT_MODS;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> TAME_DENY_MODS;
     public static final ForgeConfigSpec.BooleanValue ADOPT_SUMMONS;
     public static final ForgeConfigSpec.DoubleValue SUMMON_RADIUS;
 
@@ -66,6 +67,11 @@ public final class Config {
                         "Use this for mods whose mobs carry owner-ish tags but have no real taming system.")
                 .defineList("tamingCheckExemptMods", java.util.List.of("cataclysm"),
                         o -> o instanceof String);
+        TAME_DENY_MODS = b.comment("Mod ids whose mobs are never bindable, whatever their tags look like.",
+                        "A backstop for a mod whose taming leaves no trace in an entity's NBT.",
+                        "Empty by default on purpose: the per-mob check below is more accurate than a",
+                        "whole-mod ban, which would also block that mod's untameable bosses.")
+                .defineList("tamingSystemMods", java.util.List.of(), o -> o instanceof String);
         ADOPT_SUMMONS = b.comment("Anything your tamed mobs summon in a fight becomes a tame of yours too.")
                 .define("adoptSummons", true);
         SUMMON_RADIUS = b.comment("How close to a tame a new mob must appear to count as its summon.")

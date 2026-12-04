@@ -22,17 +22,32 @@ public final class Tameability {
 
     /** Mods the player has told us to bind regardless of what their mobs' tags look like. */
     public static boolean exempt(LivingEntity entity) {
-        var key = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
-        if (key == null) return false;
-        String namespace = key.getNamespace();
+        String namespace = namespaceOf(entity);
+        if (namespace.isEmpty()) return false;
         for (String allowed : Config.TAME_EXEMPT_MODS.get()) {
             if (namespace.equalsIgnoreCase(allowed)) return true;
         }
         return false;
     }
 
+    private static String namespaceOf(LivingEntity entity) {
+        var key = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
+        return key == null ? "" : key.getNamespace();
+    }
+
+    /** Mods the player has banned outright. */
+    public static boolean denied(LivingEntity entity) {
+        String namespace = namespaceOf(entity);
+        if (namespace.isEmpty()) return false;
+        for (String banned : Config.TAME_DENY_MODS.get()) {
+            if (namespace.equalsIgnoreCase(banned)) return true;
+        }
+        return false;
+    }
+
     public static boolean hasOwnTamingSystem(LivingEntity entity) {
         if (entity == null) return false;
+        if (denied(entity)) return true;
         if (Config.ALLOW_ALREADY_TAMEABLE.get()) return false;
         if (exempt(entity)) return false;
 
