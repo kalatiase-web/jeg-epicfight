@@ -76,7 +76,7 @@ public final class Binding {
         d.remove(ANCHOR_Z);
         d.remove(CHAIN_RGB);
         if (!e.level().isClientSide()) {
-            com.chainbinder.net.Net.sendToTracking(e, new com.chainbinder.net.BoundStatePacket(e.getId(), false));
+            com.chainbinder.net.Net.sendToTracking(e, new com.chainbinder.net.BoundStatePacket(e.getId(), false, 0));
         }
     }
 
