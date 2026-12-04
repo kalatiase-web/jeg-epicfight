@@ -26,6 +26,9 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue RIDE_BOB;
     public static final ForgeConfigSpec.BooleanValue ALLOW_ALREADY_TAMEABLE;
     public static final ForgeConfigSpec.IntValue ABILITY_COOLDOWN;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> TAME_EXEMPT_MODS;
+    public static final ForgeConfigSpec.BooleanValue ADOPT_SUMMONS;
+    public static final ForgeConfigSpec.DoubleValue SUMMON_RADIUS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -59,6 +62,14 @@ public final class Config {
         ALLOW_ALREADY_TAMEABLE = b.comment("Allow binding mobs that already have a taming system of their own.",
                         "Off by default: two ownership systems on one mob is what makes these mods misbehave.")
                 .define("allowAlreadyTameableMobs", false);
+        TAME_EXEMPT_MODS = b.comment("Mod ids whose mobs may always be bound, even if they look tameable.",
+                        "Use this for mods whose mobs carry owner-ish tags but have no real taming system.")
+                .defineList("tamingCheckExemptMods", java.util.List.of("cataclysm"),
+                        o -> o instanceof String);
+        ADOPT_SUMMONS = b.comment("Anything your tamed mobs summon in a fight becomes a tame of yours too.")
+                .define("adoptSummons", true);
+        SUMMON_RADIUS = b.comment("How close to a tame a new mob must appear to count as its summon.")
+                .defineInRange("summonRadius", 10.0D, 2.0D, 48.0D);
         b.pop();
 
         b.push("combat");

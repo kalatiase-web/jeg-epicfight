@@ -78,9 +78,35 @@ public final class Combat {
         mob.setAggressive(true);
         mob.setLastHurtByMob(threat);
 
-        // while you are steering it, its AI is off - hand it back briefly so the mob's own
-        // ability goals get to run too, then it goes back under your control
-        if (mob.isVehicle()) openAbilityWindow(mob, 100);
+        // A mob you are riding must never walk itself anywhere. It keeps the target so its
+        // attacks still land, but its AI stays off and the automatic attack tick does the work.
+        if (mob.isVehicle()) {
+            if (!mob.isNoAi()) mob.setNoAi(true);
+            mob.getNavigation().stop();
+        }
+    }
+
+    /**
+     * Something has gone for one of your tames instead of you. Pet Vault can make a tame immune to
+     * damage, so it may never be hit and never retaliate on its own - this is what gets it moving.
+     * Threats on you always outrank threats on your pets.
+     */
+    public static void dispatchPetThreat(LivingEntity pet, LivingEntity threat) {
+        if (pet == null || pet.level().isClientSide()) return;
+        java.util.UUID ownerId = Taming.ownerOf(pet);
+        if (ownerId == null) return;
+        Player owner = pet.level().getPlayerByUUID(ownerId);
+        if (owner == null) return;
+        if (!validThreat(threat, owner)) return;
+        if (hasOwnerThreat(owner)) return;   // you come first
+        assign(pet, threat);
+    }
+
+    /** Is anything currently locked onto the player themselves? */
+    private static boolean hasOwnerThreat(Player owner) {
+        AABB box = owner.getBoundingBox().inflate(Config.DEFEND_RANGE.get());
+        return !owner.level().getEntitiesOfClass(Mob.class, box,
+                m -> m.isAlive() && !Taming.isOwnedBy(m, owner) && m.getTarget() == owner).isEmpty();
     }
 
     /** Temporarily restores a ridden mob's AI so its own abilities can fire. */
@@ -119,8 +145,12 @@ public final class Combat {
     }
 
     /**
-     * Every second: find everything hostile that is locked onto you, and put all of your tames on
-     * the nearest one.
+     * Every second: work out what the pack should be fighting.
+     *
+     * First tier is anything locked onto you - they all pile onto the nearest one of those.
+     * Only when you are clear does the second tier matter: anything attacking one of your tames,
+     * which each tame answers for itself. That ordering is deliberate; a pet that cannot be hurt
+     * would otherwise keep the whole pack busy while something chews on you.
      */
     public static void sweep(Player owner) {
         if (!Config.DEFEND_OWNER.get()) return;
@@ -129,31 +159,61 @@ public final class Combat {
         if (pets.isEmpty()) return;
 
         AABB box = owner.getBoundingBox().inflate(Config.DEFEND_RANGE.get());
-        List<LivingEntity> threats = new ArrayList<>(owner.level().getEntitiesOfClass(Mob.class, box,
+
+        // ---- tier one: threats on you
+        List<LivingEntity> onOwner = new ArrayList<>(owner.level().getEntitiesOfClass(Mob.class, box,
                 m -> m.isAlive() && !Taming.isOwnedBy(m, owner) && m.getTarget() == owner));
 
-        // anything the pets are already fighting still counts as a threat
-        for (LivingEntity pet : pets) {
-            if (pet instanceof Mob mob && validThreat(mob.getTarget(), owner)) {
-                threats.add(mob.getTarget());
+        if (!onOwner.isEmpty()) {
+            LivingEntity nearest = nearestTo(onOwner, owner);
+            if (nearest != null) {
+                for (LivingEntity pet : pets) assign(pet, nearest);
             }
+            return;
         }
-        if (threats.isEmpty()) return;
 
+        // ---- tier two: threats on your tames
+        List<LivingEntity> onPets = new ArrayList<>(owner.level().getEntitiesOfClass(Mob.class, box,
+                m -> m.isAlive() && !Taming.isOwnedBy(m, owner)
+                        && m.getTarget() != null && Taming.isOwnedBy(m.getTarget(), owner)));
+
+        if (!onPets.isEmpty()) {
+            for (LivingEntity pet : pets) {
+                LivingEntity mine = null;
+                for (LivingEntity threat : onPets) {
+                    if (threat instanceof Mob m && m.getTarget() == pet) {
+                        mine = threat;
+                        break;
+                    }
+                }
+                assign(pet, mine != null ? mine : nearestTo(onPets, owner));
+            }
+            return;
+        }
+
+        // ---- nothing new: keep whatever fight is already going, focused on the nearest of them
+        List<LivingEntity> current = new ArrayList<>();
+        for (LivingEntity pet : pets) {
+            if (pet instanceof Mob mob && validThreat(mob.getTarget(), owner)) current.add(mob.getTarget());
+        }
+        if (current.isEmpty()) return;
+        LivingEntity nearest = nearestTo(current, owner);
+        if (nearest != null) {
+            for (LivingEntity pet : pets) assign(pet, nearest);
+        }
+    }
+
+    private static LivingEntity nearestTo(List<LivingEntity> candidates, Player owner) {
         LivingEntity nearest = null;
         double best = Double.MAX_VALUE;
-        for (LivingEntity threat : threats) {
-            double d = threat.distanceToSqr(owner);
+        for (LivingEntity candidate : candidates) {
+            double d = candidate.distanceToSqr(owner);
             if (d < best) {
                 best = d;
-                nearest = threat;
+                nearest = candidate;
             }
         }
-        if (nearest == null) return;
-
-        for (LivingEntity pet : pets) {
-            assign(pet, nearest);
-        }
+        return nearest;
     }
 
     private Combat() {}

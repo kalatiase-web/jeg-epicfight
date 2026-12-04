@@ -20,9 +20,21 @@ public final class Tameability {
             "OwnerName", "Sitting", "orderedToSit"
     };
 
+    /** Mods the player has told us to bind regardless of what their mobs' tags look like. */
+    public static boolean exempt(LivingEntity entity) {
+        var key = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
+        if (key == null) return false;
+        String namespace = key.getNamespace();
+        for (String allowed : Config.TAME_EXEMPT_MODS.get()) {
+            if (namespace.equalsIgnoreCase(allowed)) return true;
+        }
+        return false;
+    }
+
     public static boolean hasOwnTamingSystem(LivingEntity entity) {
         if (entity == null) return false;
         if (Config.ALLOW_ALREADY_TAMEABLE.get()) return false;
+        if (exempt(entity)) return false;
 
         // vanilla and anything built on vanilla's ownership
         if (entity instanceof TamableAnimal || entity instanceof OwnableEntity) return true;

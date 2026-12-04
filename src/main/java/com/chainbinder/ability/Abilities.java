@@ -72,8 +72,9 @@ public final class Abilities {
             return;
         }
         if (target != null) {
-            // no hard-coded attack for this one: let its own AI do what it knows how to do
-            Combat.openAbilityWindow(mob, riding ? 100 : 60);
+            // No hard-coded attack for this one. Off the saddle its own AI can run and do whatever
+            // it knows; in the saddle it keeps the target but stays under your control.
+            if (!riding) Combat.openAbilityWindow(mob, 60);
             player.displayClientMessage(Component.translatable("chainbinder.msg.sic",
                     mob.getDisplayName(), target.getDisplayName()).withStyle(ChatFormatting.GOLD), true);
         } else {

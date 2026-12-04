@@ -149,6 +149,11 @@ public final class CommonEvents {
             event.setCanceled(true);
             return;
         }
+        // it has gone for one of your tames: that tame answers it, once you are clear
+        if (!self.level().isClientSide() && Config.DEFEND_OWNER.get()
+                && Taming.isTamed(newTarget) && !Taming.isTamed(self)) {
+            Combat.dispatchPetThreat(newTarget, self);
+        }
         if (Binding.isBound(self)) {
             event.setCanceled(true);
         }

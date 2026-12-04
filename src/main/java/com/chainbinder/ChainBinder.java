@@ -1,6 +1,7 @@
 package com.chainbinder;
 
 import com.chainbinder.event.CommonEvents;
+import com.chainbinder.event.SummonEvents;
 import com.chainbinder.net.Net;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -26,6 +27,7 @@ public class ChainBinder {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Config.SPEC);
 
         MinecraftForge.EVENT_BUS.register(CommonEvents.class);
+        MinecraftForge.EVENT_BUS.register(SummonEvents.class);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

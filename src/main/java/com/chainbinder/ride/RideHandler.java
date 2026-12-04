@@ -176,6 +176,9 @@ public final class RideHandler {
             m.setZza(0.0F);
             m.setYya(0.0F);
             if (m.getTarget() == player) m.setTarget(null);
+            // it may have a target, but it does not get to walk to it while you are on its back
+            if (!m.isNoAi()) m.setNoAi(true);
+            if (!m.getNavigation().isDone()) m.getNavigation().stop();
         }
 
         boolean ownFlight = usesOwnFlight(mob);

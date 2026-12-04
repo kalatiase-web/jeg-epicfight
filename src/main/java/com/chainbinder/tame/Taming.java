@@ -22,6 +22,7 @@ public final class Taming {
     private static final String FOLLOW = "chainbinder_follow";
     private static final String FLIGHT = "chainbinder_flight";
     private static final String GUARD = "chainbinder_guard";
+    private static final String SUBTAME = "chainbinder_subtame";
 
     /**
      * Mirror of the owner id under the key other pet mods look for when they scan an entity's
@@ -147,6 +148,25 @@ public final class Taming {
         d.putBoolean(GUARD, guard);
     }
 
+    /** Something one of your tames summoned mid-fight: yours as well, but not a pet you chose. */
+    public static void tameSummon(LivingEntity e, java.util.UUID owner, String ownerName) {
+        CompoundTag d = e.getPersistentData();
+        d.putUUID(OWNER, owner);
+        d.putString(OWNER_NAME, ownerName);
+        d.putBoolean(SUBTAME, true);
+        d.putBoolean(MOUNTABLE, false);
+        d.putBoolean(FOLLOW, false);
+        d.putBoolean(GUARD, true);
+        if (e instanceof Mob mob) {
+            mob.setTarget(null);
+            mob.setAggressive(false);
+        }
+    }
+
+    public static boolean isSubTame(Entity e) {
+        return e != null && e.getPersistentData().getBoolean(SUBTAME);
+    }
+
     public static void untame(LivingEntity e) {
         CompoundTag d = e.getPersistentData();
         d.remove(OWNER);
@@ -159,6 +179,7 @@ public final class Taming {
         d.remove(FOLLOW);
         d.remove(FLIGHT);
         d.remove(GUARD);
+        d.remove(SUBTAME);
         d.remove(RIDING_FLAG);
         d.remove(VERT_VEL);
         d.remove(ABILITY_UNTIL);
